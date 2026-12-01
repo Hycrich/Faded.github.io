@@ -1,0 +1,553 @@
+/* The park uses Blender's Z-up coordinates throughout, in metres. */
+window.createParkRenderer = async function (canvas, park) {
+  const coastal = park.source.startsWith('paradise_1_0_');
+  const gl = canvas.getContext('webgl2', {alpha: false, antialias: true, powerPreference: 'high-performance'});
+  if (!gl) throw Error('WebGL2 unavailable');
+  const zipped = Uint8Array.from(atob(park.data), c => c.charCodeAt(0));
+  const buffer = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const [vertices, indices] = new Uint32Array(buffer, 0, 2);
+  const indexStart = 12 + vertices * 10;
+  const packed = new Int16Array(buffer, 12, vertices * 5);
+  const corners = indexStart % 4 === 0 ? new Uint32Array(buffer,indexStart,indices)
+    : new Uint32Array(buffer.slice(indexStart,indexStart+indices*4));
+
+  const concertColors = `
+    uniform vec3 primaryLight, accentLight;
+    uniform bool hasConcertLook;
+    uniform float arrangement;
+  `;
+  function program(vertex, fragment) {
+    const shaders = [vertex, fragment].map((body, i) => {
+      const shader = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER);
+      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\n' + concertColors + body);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      return shader;
+    });
+    const handle = gl.createProgram();
+    shaders.forEach(s => gl.attachShader(handle, s));
+    gl.linkProgram(handle);
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(handle));
+    const uniforms = {};
+    for (let i=0; i<gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(handle,i).name;
+      uniforms[name] = gl.getUniformLocation(handle,name);
+    }
+    return {handle, u:uniforms};
+  }
+  const camera = `
+    uniform vec3 eye, rightDir, upDir, forwardDir;
+    uniform vec2 lens;
+    vec4 project(vec3 p) {
+      vec3 d=p-eye; float w=dot(d,forwardDir);
+      return vec4(dot(d,rightDir)*lens.x,dot(d,upDir)*lens.y,w*1.00032-.24,w);
+    }`;
+  const shadowPosition = `
+    vec3 sunClip(vec3 p) {return vec3((p.xy+p.z*vec2(.58,.46)-vec2(0.,65.))/240., .97-p.z*.016);}`;
+  const environment = `
+    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise(vec2 p){vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+    vec3 dawnLight(vec3 d, vec3 origin){
+      float h=max(d.z,0.);
+      vec2 cloud=d.xy/max(.065,h)*1.6;
+      float wisps=noise(cloud)*.56+noise(cloud*2.1)*.29+noise(cloud*5.)*.15;
+        vec3 solarDir=normalize(vec3(-.76,-.64,.105));
+        float sunDistance=length(d-solarDir);
+        vec3 dawn=mix(vec3(1.,.68,.42),vec3(.47,.47,.68),smoothstep(-.03,.45,h));
+        dawn=mix(dawn,vec3(.99,.74,.62),smoothstep(.48,.75,wisps)*smoothstep(.01,.18,h)*.8);
+        dawn+=vec3(.5,.28,.065)*exp(-sunDistance*8.);
+        dawn=mix(dawn,vec3(1.,.97,.81),1.-smoothstep(.015,.019,sunDistance));
+        if(d.z<0.){
+          vec2 sea=origin.xy-d.xy*(origin.z+.12)/d.z;
+          float glitter=.65+.35*sin(sea.y*1.1+sin(sea.x*.23));
+          float path=exp(-15.*abs(dot(d.xy,vec2(.644,-.765))));
+          dawn=mix(vec3(.73,.49,.43)+vec3(.46,.38,.18)*path*glitter,dawn,exp(d.z*48.));
+        }
+      return dawn;
+    }`;
+  const sky = program(`
+    out vec2 uv;
+    void main(){uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.-1.;gl_Position=vec4(uv,1.,1.);}`,
+    camera + `
+    in vec2 uv; uniform float night,sunrise; out vec4 color;
+    ${environment}
+    void main(){
+      vec3 d=normalize(forwardDir+rightDir*uv.x/lens.x+upDir*uv.y/lens.y);
+      float h=max(d.z,0.);
+      vec3 day=mix(vec3(.96,.83,.73),vec3(.37,.66,.84),smoothstep(-.07,.58,h));
+      vec2 cloud=d.xy/max(.065,h)*1.6;
+      float wisps=noise(cloud)*.56+noise(cloud*2.1)*.29+noise(cloud*5.)*.15;
+      day=mix(day,vec3(1.,.96,.91),smoothstep(.48,.77,wisps)*smoothstep(.008,.16,h)*.65);
+      float sun=max(0.,dot(d,normalize(vec3(-.6,-.48,1.))));
+      day+=vec3(.24,.17,.06)*pow(sun,16.)+vec3(.5)*smoothstep(.9996,.9999,sun);
+      vec3 dark=mix(vec3(.16,.11,.21),vec3(.018,.028,.086),smoothstep(-.03,.5,h));
+      vec2 star=vec2(atan(d.y,d.x),asin(d.z))*340.;
+      dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
+      if(sunrise>.5){
+        day=dawnLight(d,eye);
+      }
+      color=vec4(mix(day,dark,night),1.);
+    }`);
+  const surface = program(camera+shadowPosition+`
+    layout(location=0) in vec3 position; layout(location=1) in vec4 tint;
+    out vec3 world,shadowCoord; out vec4 material;
+    void main(){world=position/64.;material=tint;shadowCoord=sunClip(world)*.5+.5;gl_Position=project(world);}`,
+    `in vec3 world,shadowCoord; in vec4 material; uniform vec3 eye; uniform float night,clock,sunrise;
+    uniform sampler2D shadows; out vec4 color;
+    ${environment}
+    // Sample in sphere-local coordinates so the markings stay fixed during a walk.
+    float rockNoise(vec3 p){
+      float k=floor(p.z), t=fract(p.z);
+      t=t*t*(3.-2.*t);
+      return mix(noise(p.xy+k*vec2(17.,29.)),noise(p.xy+(k+1.)*vec2(17.,29.)),t);
+    }
+    vec3 marsRock(vec3 normal){
+      vec3 p=normal*3.7;
+      p+=1.3*vec3(rockNoise(p+3.),rockNoise(p-7.),rockNoise(p+19.));
+      float crust=0., amplitude=.51;
+      for(int i=0;i<5;i++){
+        crust+=amplitude*rockNoise(p);
+        p=p.yzx*2.07+vec3(4.,9.,2.);
+        amplitude*=.5;
+      }
+      float grain=rockNoise(normal*155.);
+      vec3 basalt=mix(vec3(.055,.027,.032),vec3(.24,.073,.033),smoothstep(.22,.49,crust));
+      vec3 ochre=mix(vec3(.60,.17,.036),vec3(.98,.48,.12),smoothstep(.43,.72,crust));
+      return mix(basalt,ochre,smoothstep(.44,.61,crust))*(.87+.21*grain);
+    }
+    vec3 showColor(float phase){return mix(vec3(.40,.80,1.),mix(vec3(.91,.46,.79),vec3(1.,.76,.39),.5+.5*sin(phase*.69)),.5+.5*cos(phase));}
+    void main(){
+      float shade=0.;
+      if(all(greaterThan(shadowCoord.xy,vec2(0.))) && all(lessThan(shadowCoord.xy,vec2(1.)))){
+        for(int x=0;x<2;x++)for(int y=0;y<2;y++){
+          float depth=texture(shadows,shadowCoord.xy+(vec2(x,y)-.5)/2048.).r;
+          shade+=step(depth+.0019,shadowCoord.z)*.25;
+        }
+      }
+      bool facade=abs(material.a-2./3.)<.01;
+      bool globe=abs(material.a-1./3.)<.01;
+      float led=step(.62,material.a);
+      vec3 albedo=material.rgb;
+      float lawn=step(world.z,.38)*smoothstep(.01,.07,albedo.g-albedo.r);
+      albedo*=1.+lawn*(.045*sin(world.y*1.13)+.018*sin(world.x*34.+world.y*31.));
+      vec3 day=albedo*mix(vec3(1.04,1.01,.96),vec3(.65,.69,.79),shade);
+      vec3 dark=albedo*vec3(.27,.28,.44);
+      vec3 light=showColor(clock*.48+world.x*.055+sin(world.z*.21+clock*.38));
+      float stage=exp(-length((world.xy-vec2(0.,117.))/vec2(88.,78.)));
+      dark+=albedo*light*stage*(.35+.28*sin(world.x*.14+clock*.8));
+      float rimDistance=abs(length(world.xy-vec2(0.,43.))-13.4);
+      dark+=vec3(.08,.32,.40)*exp(-rimDistance*.48)*exp(-abs(world.z-2.)*.35);
+      float wave=sin(world.x*.095+world.z*.21+sin(world.z*.17-clock*.55)*2.+clock*.72);
+      vec3 panel=mix(light*.43,light+.19,smoothstep(-.7,.8,wave));
+      panel+=vec3(.34,.21,.13)*pow(max(0.,cos(world.z*.42-wave*4.+clock*.35)),8.);
+      if(hasConcertLook)panel=mix(primaryLight*.58,accentLight,.5+.5*wave);
+      dark=mix(dark,panel,led);
+      day=mix(day,hasConcertLook ? mix(primaryLight,accentLight,.5+.5*wave)*.75 : albedo*.54,led);
+      if (${coastal ? 'true' : 'false'}) {
+        float flame=.5+.5*sin(world.z*.48+3.*sin(world.x*.3-clock*.7)+clock);
+        vec3 fire=mix(vec3(.96,.088,.016),vec3(1.,.87,.25),flame*flame);
+        if(hasConcertLook)fire=mix(primaryLight*.76,accentLight,flame*flame);
+        dark=mix(albedo*vec3(.45,.34,.43)+vec3(.32,.105,.03)*exp(-length(world.xy)/70.),fire,led);
+        day=mix(day,hasConcertLook ? fire*.77 : vec3(.64,.25,.09)+vec3(.24,.19,.06)*flame,led);
+        if(sunrise>.5){
+          day=albedo*mix(vec3(1.55,1.03,.58),vec3(.73,.64,.79),shade)+vec3(.12,.055,.026);
+          day=mix(day,vec3(1.,.76,.34)*(.83+.17*flame),led);
+          if(facade){
+            vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+            vec3 ray=reflect(normalize(world-eye),normal);
+            vec3 reflection=dawnLight(ray,world);
+            // Below the horizon the polished faces pick up the darker stage floor.
+            reflection=mix(reflection,vec3(.29,.21,.20),smoothstep(.0,.20,-ray.z)*.83);
+            vec3 view=normalize(eye-world);
+            normal=faceforward(normal,-view,normal);
+            float bevel=abs(dot(normal,normalize(vec3(-.70,.60,.38))));
+            float brush=sin(world.z*125.)*(1.-smoothstep(.004,.025,fwidth(world.z)));
+            float skyBand=smoothstep(-.16,.17,ray.z);
+            float gloss=pow(max(dot(ray,normalize(vec3(-.76,-.64,.105))),0.),55.);
+            vec3 silver=vec3(.69,.72,.76)*(.57+.38*bevel+.16*skyBand+.014*brush);
+            day=silver*(1.-.20*shade)+.14*reflection+gloss*vec3(.85,.69,.45);
+          }
+          if(world.x < -122.5 && world.z < 0.){
+            vec3 ray=normalize(world-eye);
+            float streak=exp(-19.*abs(dot(ray.xy,vec2(.644,-.765))));
+            day=vec3(.75,.5,.43)+vec3(.48,.39,.19)*streak*(.7+.3*sin(world.y*1.1+sin(world.x*.23)));
+          }
+        }
+      }
+      if(globe){
+        vec3 n=normalize(world-vec3(0.,55.,18.));
+        vec3 rock=marsRock(n);
+        vec3 sun=normalize(sunrise>.5 ? vec3(-.76,-.64,.105) : vec3(-.48,-.4,.83));
+        day=rock*(.40+.84*max(dot(n,sun),0.))*(1.-.27*shade);
+        dark=rock*vec3(.98,.77,.68)*(.35+.91*max(dot(n,normalize(vec3(-.35,-.85,.45))),0.));
+      }
+      vec3 haze=mix(vec3(.91,.81,.74),vec3(.135,.10,.175),night);
+      float fog=1.-exp(-.0015*length(world-eye));
+      if(sunrise>.5){haze=vec3(1.,.72,.46);fog=1.-exp(-.0035*length(world-eye));}
+      color=vec4(mix(mix(day,dark,night),haze,fog),1.);
+    }`);
+  const depth = program(shadowPosition+`layout(location=0) in vec3 position;void main(){gl_Position=vec4(sunClip(position/64.),1.);}`, 'void main(){}');
+  const mesh = gl.createVertexArray();
+  gl.bindVertexArray(mesh);
+  function upload(target, data) {
+    const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,gl.STATIC_DRAW);
+  }
+  upload(gl.ARRAY_BUFFER,new Uint8Array(buffer,12,vertices*10));
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.SHORT,false,10,0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,10,6);
+  upload(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(buffer,indexStart,indices*4));
+  const shadow = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,shadow);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2048,2048);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  const target=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  gl.viewport(0,0,2048,2048); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(depth.handle); gl.drawElements(gl.TRIANGLES,indices,gl.UNSIGNED_INT,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindVertexArray(null);
+
+  // Live show cues are anchored to the eight actual nozzle mouths and six lighting towers.
+  const particles=program(camera+`
+    layout(location=0) in vec3 origin;
+    layout(location=1) in vec3 seed;
+    uniform float clock,night,pixels; out vec4 tint; flat out int kind;
+    vec3 palette(float x){return .56+.44*cos(x+vec3(0.,2.,4.));}
+    void main(){
+      kind=int(seed.z); float a=seed.x*6.28318,b=seed.y; vec3 p=origin; float diameter;
+      if(kind==0){
+        float age=fract(b+clock*.65),amp=.7+.3*sin(clock*.85+origin.x*.03);
+        p+=vec3(cos(a)*age*.9,-age*(8.+amp*7.),(1.-age)*age*55.*amp+age*sin(a)*.8);
+        tint=vec4(mix(vec3(.69,.89,.95),vec3(.41,.72,1.),night),.58*(1.-age*.7));diameter=.14+age*.15;
+      }else if(kind==1){
+        float age=mod(clock+b*1.35,11.)/5.8;
+        p+=vec3(cos(a)*(age*17.)+sin(age*15.+a)*.8,-age*11.+sin(a)*age*9.,age*(1.-age)*60.+sin(a)*age*2.);
+        tint=vec4(palette(a),step(age,1.)*.95);diameter=.21;
+      }else{
+        float cycle=floor((clock+origin.x*.12)/5.6),age=mod(clock+origin.x*.12,5.6)/3.2;
+        float tail=float(gl_VertexID%5)/4.;age-=tail*.074;
+        float z=2.*b-1.,rad=sqrt(max(0.,1.-z*z));
+        p+=vec3(sin(cycle*2.)*8.,0.,cos(cycle)*5.)+vec3(rad*cos(a),rad*sin(a),z)*age*(41.-age*14.)-vec3(0.,0.,age*age*13.);
+        tint=vec4(mix(palette(cycle+origin.x*.07),vec3(1.,.88,.65),.32),night*step(0.,age)*(1.-tail*.72)*(1.-smoothstep(.57,1.,age)));diameter=.68-tail*.26;
+      }
+      if(hasConcertLook && kind!=0)tint.rgb=mix(primaryLight,accentLight,.5+.5*cos(a+clock*.32));
+      gl_Position=project(p);gl_PointSize=clamp(diameter*pixels/max(gl_Position.w,.2),1.,15.);
+    }`,`in vec4 tint; flat in int kind;out vec4 color;void main(){
+      vec2 p=gl_PointCoord-.5;float shape=kind==1?1.-smoothstep(.06,.18,abs(p.x+p.y*.5)):1.-smoothstep(.08,.5,length(p));
+      if(shape*tint.a<.015)discard;color=vec4(tint.rgb,tint.a*shape);}`);
+  let rng=713; const random=()=>((rng=(Math.imul(rng,1664525)+1013904223)>>>0)/4294967296);
+  const seeds=[];
+  function emit(origins,kind,count){
+    for(const origin of origins)for(let i=0;i<count;i++){
+      const a=random(), b=random();
+      for(let k=0;k<(kind===2?5:1);k++)seeds.push(...origin,a,b,kind);
+    }
+  }
+  emit(park.nozzles,0,190);
+  emit([[-36,106,6],[36,106,6]],1,430);
+  emit([[-36,161,55],[6,167,70],[46,158,56]],2,410);
+  const effects=gl.createVertexArray();gl.bindVertexArray(effects);upload(gl.ARRAY_BUFFER,new Float32Array(seeds));
+  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
+  gl.bindVertexArray(null);
+  // The satellite stage has a circular header with 192 downward nozzles.
+  const curtain=program(camera+`
+    out vec2 sheet;
+    void main(){
+      int corner=gl_VertexID%6;
+      float u=float(gl_VertexID/6+((corner==1||corner==4||corner==5)?1:0))/192.;
+      float fall=(corner==2||corner==3||corner==5)?1.:0.;
+      float angle=u*6.2831853;
+      sheet=vec2(u,fall);
+      gl_Position=project(vec3(vec2(0.,43.)+13.4*vec2(cos(angle),sin(angle)),mix(25.47,5.3,fall)));
+    }`,`in vec2 sheet;uniform float clock;out vec4 color;
+    void main(){
+      float age=pow(max(sheet.y,.0001),1./1.65);
+      float birth=clock-4.*age;
+      float angle=sheet.x*6.2831853;
+      float wave=.24+.76*smoothstep(-.5,.35,sin(3.*angle-2.1*birth));
+      float stream=sheet.x*192.;
+      float threads=.5+.5*cos(6.2831853*stream);
+      threads=mix(threads,.5,smoothstep(.15,.8,fwidth(stream)));
+      float drops=.65+.35*sin(birth*16.+2.*sin(angle*12.));
+      float intensity=(.13+.54*threads)*wave*drops*(1.-smoothstep(.93,1.,sheet.y));
+      vec3 tint=mix(vec3(.25,.78,1.),vec3(.76,.53,.99),.5+.5*sin(angle*2.+clock*.55));
+      color=vec4(tint,intensity);
+    }`);
+  // Geometry is generated from stable per-particle seeds for the duration of each cue.
+  const cueInputs = camera+`
+    uniform float elapsed, variation, pixels;
+    out vec4 tint;
+    float random(float n){return fract(sin(n*12.9898+variation)*43758.5453);}
+  `;
+  const foil = coastal && program(cueInputs+`
+    void main(){
+      float id=float(gl_InstanceID), jet=mod(id,10.);
+      float a=random(id+1.)*6.2832, speed=random(id+21.);
+      float age=elapsed-random(id+42.)*.85-mod(jet,3.)*.22;
+      if(hasConcertLook){
+        if(arrangement==1.)age=elapsed-abs(jet-4.5)*.21-random(id+42.)*.65;
+        if(arrangement==2.)age=elapsed-jet*.15-random(id+42.)*.72;
+      }
+      float t=max(age,0.), flight=1.-exp(-.58*t);
+      vec3 p=vec3(-36.+8.*jet,8.6,3.1);
+      p.xy+=vec2(cos(a)*18.+(jet-4.5)*1.2,7.+sin(a)*20.)*flight;
+      p.z+=(27.+20.*speed)*flight-4.7*t;
+      p.xy+=vec2(1.3*t+sin(a+2.*t),cos(2.4*t+a))*flight;
+      int corner=gl_VertexID%6;
+      float along=float(gl_VertexID/6)+float(corner==1||corner==4||corner==5);
+      along=along/5.-.5;
+      float side=(corner==2||corner==3||corner==5)?1.:-1.;
+      float twist=t*(2.+speed*2.)+a+along*5.;
+      vec3 axis=normalize(vec3(cos(twist*.7),sin(twist*.7),.8));
+      p+=along*(1.95+1.25*speed)*axis + rightDir*(side*.18*cos(twist)) + upDir*.18*sin(twist);
+      float shine=.5+.5*cos(twist);
+      tint=vec4(mix(vec3(.64,.29,.025),vec3(1.,.94,.55),shine),step(0.,age)*smoothstep(.15,2.,p.z));
+      if(hasConcertLook){
+        vec3 foilColor=mix(primaryLight,accentLight,step(.45,random(id+8.)));
+        tint.rgb=mix(foilColor*.6,mix(foilColor,vec3(1.),.55),shine);
+      }
+      gl_Position=project(p);
+    }`,`in vec4 tint;out vec4 color;void main(){color=tint;}`);
+  const fireworks = coastal && program(cueInputs+`
+    void main(){
+      int shell=gl_InstanceID/240;
+      float k=float(shell), star=float(gl_InstanceID%240), trail=float(gl_VertexID)/7.;
+      float delay=k*.24+random(k+41.)*.35;
+      if(hasConcertLook && arrangement==1.)delay=abs(k-5.)*.31;
+      if(hasConcertLook && arrangement==0.)delay=mod(k,3.)*.57;
+      float t=elapsed-delay-trail*.28;
+      vec3 launch=vec3(-74.+k*14.8,-47.-18.*random(k+9.),1.);
+      vec3 apex=launch+vec3(8.*sin(k+variation),-4.,37.+26.*random(k+57.));
+      float ascent=clamp(t/1.05,0.,1.);
+      vec3 p=mix(launch,apex,ascent*(1.6-.6*ascent));
+      float age=max(t-1.05,0.);
+      float id=float(gl_InstanceID), az=random(id+5.)*6.2832;
+      float z=random(id+18.)*2.-1., radial=sqrt(max(0.,1.-z*z));
+      vec3 direction=vec3(radial*cos(az),radial*sin(az),z);
+      float radius=(star<65.?12.:24.)*(.82+.36*random(k+63.));
+      p+=direction*radius*(1.-exp(-1.30*age))-vec3(0.,0.,1.55*age*age);
+      vec3 gold=vec3(1.,.72,.24), pink=vec3(1.,.31,.43), ice=vec3(.57,.82,1.);
+      vec3 hue=mod(k,3.)<1.?gold:(mod(k,3.)<2.?pink:ice);
+      if(hasConcertLook)hue=mix(primaryLight,accentLight,mod(k,2.));
+      hue=mix(hue,vec3(1.,.94,.77),star<65.?.7:.14);
+      float alpha=step(0.,t)*(1.-smoothstep(1.35,3.6,age))*(1.-trail*.87);
+      if(t<1.05){alpha*=float(star<1.);hue=gold;}
+      tint=vec4(hue,alpha);
+      gl_Position=project(p);
+      gl_PointSize=clamp((.87-.40*trail)*pixels/max(.1,gl_Position.w),1.8,15.);
+    }`,`in vec4 tint;out vec4 color;void main(){
+      float glow=1.-smoothstep(.08,.5,length(gl_PointCoord-.5));
+      color=vec4(tint.rgb,tint.a*glow);
+    }`);
+
+  let currentCue, currentLook, cueStart=0, cueSeed=0;
+  function drawCue(kind,time,height,use,look){
+    if(kind!==currentCue || look!==currentLook){
+      currentLook=look;
+      currentCue=kind;
+      cueStart=time+1.+Math.random()*2.;
+      cueSeed=Math.random()*80.;
+    }
+    if(!kind || time<cueStart)return;
+    const age=time-cueStart;
+    const ribbons=kind==='foil';
+    if(age>(ribbons?11.:7.8)){
+      cueStart=time+3.+Math.random()*8.;
+      cueSeed=Math.random()*80.;
+      return;
+    }
+    const effect=ribbons?foil:fireworks;
+    use(effect);
+    gl.uniform1f(effect.u.elapsed,age);
+    gl.uniform1f(effect.u.variation,cueSeed);
+    gl.uniform1f(effect.u.pixels??null,height*.69);
+    gl.blendFunc(gl.SRC_ALPHA,ribbons?gl.ONE_MINUS_SRC_ALPHA:gl.ONE);
+    if(ribbons)gl.drawArraysInstanced(gl.TRIANGLES,0,30,1250);
+    else gl.drawArraysInstanced(gl.POINTS,0,8,11*240);
+  }
+
+  const beam=program(camera+`
+    layout(location=0) in vec3 source; layout(location=1) in float azimuth;
+    layout(location=2) in float rig;
+    uniform float clock,night,sunrise,pixels;
+    uniform bool lenses;
+    out float fade; flat out vec3 tint;
+    void main(){
+      int corner=gl_VertexID%3;float a=6.28318*float(gl_VertexID/3+(corner==2?1:0))/20.;
+      float phase=source.y*.041;
+      float pan=azimuth+.35*sin(clock*.48+phase);
+      float tilt=.72+.34*sin(clock*.39+phase+azimuth);
+      vec3 axis=normalize(vec3(vec2(cos(pan),sin(pan))*tilt,1.));
+      tint=mix(vec3(.42,.76,1.),vec3(.97,.46,.75),.5+.5*cos(clock*.43+phase+azimuth));
+      tint=mix(tint,vec3(1.,.75,.36),.42*max(0.,sin(phase+clock*.36)));
+      float reach=59., spread=2.6;
+      if(${coastal ? 'true' : 'false'}){
+        bool laser=source.z<7.;
+        float sway=.19*sin(clock*.48+source.x*.08);
+        float fan=laser ? cos(azimuth)*1.6 : source.x*.038;
+        axis=normalize(vec3(fan+sway,.23+.2*sin(azimuth+clock*.22),1.));
+        tint=laser ? vec3(.77,.9,1.) : vec3(1.,.79,.17);
+        reach=laser ? 125. : 110.;spread=laser ? .28 : 2.45;
+      }
+      float intensity=night;
+      if(rig>0.){
+        bool inner=rig<1.5;
+        float sweep=sin(clock*.38+azimuth*3.);
+        float angle=azimuth+(inner ? .16 : .46)*sweep;
+        float tilt=inner ? .17 : .44+.18*sweep;
+        axis=normalize(vec3(-tilt*vec2(cos(angle),sin(angle)),-1.));
+        reach=(source.z-(inner ? 2.1 : 0.))/(-axis.z);
+        spread=reach*(inner ? .069 : .082);
+        vec3 warm=vec3(1.,.69,.31), cool=vec3(.72,.85,1.);
+        tint=inner ? mix(warm,vec3(1.,.90,.66),.48) : mix(cool,warm,.5+.5*sin(azimuth*9.));
+        intensity=mix(mix(.09,.22,sunrise),.92,night);
+      }
+      if(hasConcertLook){
+        float band=.5+.5*cos(azimuth*(2.+arrangement)+source.x*.1+clock*(.35+.12*arrangement));
+        tint=mix(primaryLight,accentLight,band);
+      }
+      vec3 u=normalize(cross(axis,vec3(0.,1.,0.))),v=cross(axis,u);
+      vec3 p=source;fade=1.;
+      if(corner>0){p+=axis*reach+(u*cos(a)+v*sin(a))*spread;fade=0.;}
+      fade*=sqrt(intensity);
+      gl_Position=project(p);
+      if(lenses) {
+        gl_Position=project(source+axis*.12);
+        gl_PointSize=clamp(.40*pixels/max(gl_Position.w,.2),2.,18.);
+      }
+    }`,`uniform bool lenses; in float fade;flat in vec3 tint;out vec4 color;
+    void main(){
+      if(lenses){
+        float radius=length(gl_PointCoord-.5);
+        color=vec4(mix(tint,vec3(1.),.55),fade*(1.-smoothstep(.22,.5,radius)));
+        return;
+      }
+      color=vec4(tint,${coastal ? '.92' : '.38'}*fade*fade);}`);
+  const lamps=[];
+  for(const [x,y] of park.towers){
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4;
+      lamps.push(x+4.25*Math.cos(angle),y+4.25*Math.sin(angle),23.9,angle,0);
+    }
+  }
+  if(coastal){
+    for(let i=-10;i<=10;i++){
+      // Apron lasers cross in pairs. A second fan opens above the stepped LED facade.
+      for(const side of [-1,1]) lamps.push(i*4,8,4.8,Math.PI/2+side*(.3+Math.abs(i)*.09),0);
+      lamps.push(i*3.4,-9,27-Math.abs(i)*1.55,Math.PI/2+i*.13,0);
+    }
+  } else for(let i=-7;i<=7;i++)lamps.push(i*6,128,19,-Math.PI/2+i*.18,0);
+  for(const [x,y,z,rig] of park.ringLamps || []){
+    const azimuth=Math.atan2(y-(rig===1 ? 55 : 43),x);
+    lamps.push(x,y,z,azimuth,rig);
+  }
+  const fixtures=gl.createVertexArray();gl.bindVertexArray(fixtures);
+  upload(gl.ARRAY_BUFFER,new Float32Array(lamps));
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.vertexAttribDivisor(0,1);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,20,12);gl.vertexAttribDivisor(1,1);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,20,16);gl.vertexAttribDivisor(2,1);
+  gl.bindVertexArray(null);
+  // Cache nearby mesh faces for each four-metre block the player visits.
+  let cellX, cellY, cellZ, nearby;
+  const radius=.33, belowEye=1.57, aboveEye=.03;
+  function nearbyFaces(x,y,z){
+    const bx=Math.floor(x/4)*4, by=Math.floor(y/4)*4, bz=Math.floor(z/4)*4;
+    if(bx===cellX && by===cellY && bz===cellZ)return nearby;
+    cellX=bx;cellY=by;cellZ=bz;nearby=[];
+    for(const [start,count,cx,cy,cz,r] of park.batches){
+      if(Math.abs(cx-bx-2)>r+3 || Math.abs(cy-by-2)>r+3 || Math.abs(cz-bz-2)>r+4)continue;
+      for(let i=start;i<start+count;i+=3){
+        const a=corners[i]*5,b=corners[i+1]*5,c=corners[i+2]*5;
+        const minX=Math.min(packed[a],packed[b],packed[c])/64,maxX=Math.max(packed[a],packed[b],packed[c])/64;
+        if(maxX<bx-radius || minX>bx+4+radius)continue;
+        const minY=Math.min(packed[a+1],packed[b+1],packed[c+1])/64,maxY=Math.max(packed[a+1],packed[b+1],packed[c+1])/64;
+        if(maxY<by-radius || minY>by+4+radius)continue;
+        const minZ=Math.min(packed[a+2],packed[b+2],packed[c+2])/64,maxZ=Math.max(packed[a+2],packed[b+2],packed[c+2])/64;
+        if(maxZ<bz-belowEye || minZ>bz+4+aboveEye)continue;
+        const points=[a,b,c].map(k=>[packed[k]/64,packed[k+1]/64,packed[k+2]/64]);
+        nearby.push({minX,maxX,minY,maxY,minZ,maxZ,points});
+      }
+    }
+    return nearby;
+  }
+  function clipFace(points,axis,edge,sign){
+    const result=[];
+    let prev=points.at(-1);
+    for(const point of points){
+      const a=sign*(prev[axis]-edge),b=sign*(point[axis]-edge);
+      if((a<0)!==(b<0)){
+        const t=a/(a-b);
+        result.push(prev.map((v,i)=>v+t*(point[i]-v)));
+      }
+      if(b>=0)result.push(point);
+      prev=point;
+    }
+    return result;
+  }
+  function blocked(x,y,z=1.95){
+    if(coastal && (x < -122 || x > 122 || y < -76 || y > 224))return true;
+    if(x-radius < -352 || x+radius > 492 || y-radius < -392 || y+radius > 352)return true;
+    const left=x-radius,right=x+radius,back=y-radius,front=y+radius,feet=z-belowEye,head=z+aboveEye;
+    for(const f of nearbyFaces(x,y,z)){
+      if(f.maxX<left||f.minX>right||f.maxY<back||f.minY>front||f.maxZ<feet||f.minZ>head)continue;
+      let p=clipFace(f.points,0,left,1);
+      p=clipFace(p,0,right,-1);
+      p=clipFace(p,1,back,1);
+      p=clipFace(p,1,front,-1);
+      if(p.some(v=>v[2]>=feet) && p.some(v=>v[2]<=head))return true;
+    }
+    return false;
+  }
+  function draw(cam,night,time,sunrise=false,animated=true,look=null) {
+    const scale=Math.min(devicePixelRatio,1.4,1500/canvas.clientWidth);
+    const width=Math.max(1,Math.round(canvas.clientWidth*scale)),height=Math.max(1,Math.round(canvas.clientHeight*scale));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw),sp=Math.sin(cam.pitch),cp=Math.cos(cam.pitch);
+    const forward=[s*cp,c*cp,sp],right=[c,-s,0],up=[-s*sp,-c*sp,cp];
+    const lens=[1.38*height/width,1.38];
+    function use(p){
+      const u=p.u;gl.useProgram(p.handle);gl.uniform3fv(u.eye??null,cam.pos);
+      gl.uniform3fv(u.forwardDir,forward);gl.uniform3fv(u.upDir,up);gl.uniform3fv(u.rightDir,right);
+      if(u.hasConcertLook){
+        gl.uniform1i(u.hasConcertLook,Number(!!look));
+        if(look){
+          gl.uniform3fv(u.primaryLight??null,look.primary);
+          gl.uniform3fv(u.accentLight??null,look.accent);
+          gl.uniform1f(u.arrangement??null,look.arrangement==='paired'?1:look.arrangement==='sweep'?2:0);
+        }
+      }
+      gl.uniform2fv(u.lens,lens);gl.uniform1f(u.sunrise??null,Number(sunrise));gl.uniform1f(u.night??null,night);gl.uniform1f(u.clock??null,time);
+    }
+    gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
+    use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+    use(surface);gl.bindTexture(gl.TEXTURE_2D,shadow);gl.bindVertexArray(mesh);
+    for(const [start,count,x,y,z,r] of park.batches){
+      const dx=x-cam.pos[0],dy=y-cam.pos[1],dz=z-cam.pos[2];
+      const distance=dx*forward[0]+dy*forward[1]+dz*sp;
+      if(distance < -r || Math.abs(dx*c-dy*s)*lens[0]>distance+r*Math.hypot(1,lens[0]))continue;
+      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
+    }
+    gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.depthMask(false);
+    if(night || coastal){
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(beam);
+      gl.bindVertexArray(fixtures);
+      gl.uniform1i(beam.u.lenses,0);
+      gl.drawArraysInstanced(gl.TRIANGLES,0,60,lamps.length/5);
+      if(coastal){
+        gl.uniform1i(beam.u.lenses,1);
+        gl.uniform1f(beam.u.pixels,height*.69);
+        gl.drawArraysInstanced(gl.POINTS,0,1,lamps.length/5);
+      }
+      gl.bindVertexArray(null);if(!coastal){use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
+    }
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    if(!coastal){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
+    gl.drawArrays(gl.POINTS,0,seeds.length/6);gl.bindVertexArray(null);}
+    if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? 'fireworks' : look?.daytimeFoil ? 'foil' : null),time,height,use,look);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+  }
+  return {draw,blocked};
+};

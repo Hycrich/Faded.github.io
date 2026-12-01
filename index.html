@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><link rel=icon type=image/png href=assets/site-icon.png>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Faded 的个人档案：学习、项目、音乐与灵感。">
+  <title>Faded — 花落时相遇</title>
+  <link rel="stylesheet" href="assets/ui/styles.css?v=100-records">
+  <link rel="stylesheet" href="docs/assets/concert/film.css">
+  <script defer src="docs/assets/concert/film.js"></script>
+  <link rel="stylesheet" href="docs/assets/park/visit.css">
+  <script defer src="docs/assets/park/visit.js?v=coastal-v07"></script>
+  <link rel="stylesheet" href="docs/assets/introduction/intro.css">
+  <link rel="stylesheet" href="docs/assets/music-room/flowers.css">
+  <script defer src="docs/assets/music-room/flowers.js"></script>
+  <link rel="stylesheet" href="docs/assets/music-room/concert.css">
+  <script defer src="docs/assets/music-room/concert.js"></script>
+</head>
+<body>
+  <div class="site-shell" data-page="home">
+    <aside class="archive-sidebar">
+      <a class="archive-brand" href="index.html" aria-label="回到首页"><span class="archive-brand__mark">✦</span><span>Faded</span></a>
+      <div class="archive-side-note">PERSONAL<br>ARCHIVE / 2026</div>
+      <div class="archive-side-rule"></div>
+      <nav class="archive-nav" aria-label="主导航">
+        <a class="archive-nav__link is-active" href="index.html" data-page-link="home"><span>00</span>Home</a>
+        <a class="archive-nav__link" href="notes.html" data-page-link="notes"><span>01</span>Notes</a>
+        <a class="archive-nav__link" href="tutorials.html" data-page-link="tutorials"><span>02</span>Tutorials</a>
+        <a class="archive-nav__link" href="projects.html" data-page-link="projects"><span>03</span>Projects</a>
+        <a class="archive-nav__link" href="blog.html" data-page-link="blog"><span>04</span>Blog</a>
+        <a class="archive-nav__link" href="about.html" data-page-link="about"><span>05</span>About</a>
+      </nav>
+      <div class="archive-sidebar__footer"><span class="archive-status"><i></i> ONLINE / WRITING</span><span>© FADED</span></div>
+    </aside>
+
+    <header class="top-strip"><span>FADED / A SMALL, LIVING ARCHIVE</span><span>SCROLL TO EXPLORE <b>↓</b></span><button class="theme-button" type="button" data-theme-toggle aria-label="切换深色模式"><span class="theme-bouquet" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="theme-face" aria-hidden="true">◐</span></button></header>
+
+    <main class="site-main">
+      <section class="park-visit" aria-labelledby="park-title">
+        <canvas tabindex="0" aria-label="火星演唱会园区第一人称视图，WASD 移动，上方向键上升，下方向键下降，移动鼠标环顾，Esc 退出"></canvas>
+        <div class="park-hud">
+          <h2 class="park-title" id="park-title">火星演唱会</h2>
+          <div class="park-actions">
+            <button type="button" class="park-enter" disabled>进入漫游</button>
+            <p class="park-hint" role="status">正在载入园区…</p>
+            <a class="park-next" href="#concert-film">观看演出视频</a>
+          </div>
+        </div>
+        <div class="park-guide" aria-label="漫游操作提示">
+          <span><kbd>WASD</kbd> 移动</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> 升降</span>
+          <span><kbd>Shift</kbd> 加速</span>
+          <span>鼠标环顾</span>
+          <span><kbd>Esc</kbd> 退出</span>
+        </div>
+        <div class="park-pad" aria-label="移动方向">
+          <button type="button" data-move="KeyW" aria-label="前进">↑</button><button type="button" data-move="KeyA" aria-label="左移">←</button><button type="button" data-move="KeyS" aria-label="后退">↓</button><button type="button" data-move="KeyD" aria-label="右移">→</button><button type="button" data-move="ArrowUp">上升</button><button type="button" data-move="ArrowDown">下降</button>
+        </div>
+      </section>
+      <div class="concert-film" id="concert-film">
+        <video poster="docs/assets/concert/poster.jpg" muted loop playsinline preload="none" aria-label="火星演唱会影像">
+          <source src="docs/assets/concert/mars-concert.mp4?v=original" type='video/mp4; codecs="hvc1, mp4a.40.2"'>
+          <source src="docs/assets/concert/mars-concert-avc.mp4" type="video/mp4">
+        </video>
+        <div class="concert-film__controls" hidden>
+          <button type="button" data-film-play>播放视频</button>
+          <button type="button" data-film-sound>开启声音</button>
+        </div>
+      </div>
+      <section class="archive-intro" id="home" aria-labelledby="intro-title">
+        <div class="intro-copy">
+          <h1 id="intro-title"><span class="intro-opening">我们，</span><span class="intro-verse"><em>花落</em>时相遇<span class="intro-stop">。</span></span></h1>
+          <p class="intro-note">这里放下正在学习的东西、做过的项目，以及那些还没来得及命名的想法。</p>
+        </div>
+        <img src="docs/assets/introduction/cosmos.svg" width="520" height="400" alt="">
+      </section>
+
+      <section class="music-room page-section reveal" id="music">
+        <div class="music-room__head"><div><p class="eyebrow eyebrow--light">A LITTLE MUSIC ROOM</p><h2>欢迎回家<span>。</span></h2></div><p>点击一张唱片<br>让它替你播放一小段旋律</p></div>
+        <div class="album-wall" id="albumWall" aria-label="音乐唱片墙"></div>
+        <div class="music-status" aria-live="polite"><i></i><span id="musicStatus">还没有选择唱片</span></div><div class="butterfly" id="butterfly" aria-hidden="true"><span>꧁</span><b>butterfly</b></div>
+      </section>
+
+      <section class="routes page-section reveal" id="routes">
+        <div class="section-heading"><div><p class="eyebrow">FIND YOUR WAY IN</p><h2>从这里开始。</h2></div><p>一些入口，一些线索，<br>也许刚好通往你想看的地方。</p></div>
+        <div class="route-grid">
+          <a class="route-card route-card--one" href="tutorials.html"><span class="route-number">01</span><span class="route-symbol">✿</span><h3>Tutorials</h3><p>把一次次搭建、调试和解决问题的过程留下来。</p><span class="route-link">进入教程 ↗</span></a>
+          <a class="route-card route-card--two" href="notes.html"><span class="route-number">02</span><span class="route-symbol">✦</span><h3>Notes</h3><p>大学课程的学习笔记与资料，欢迎大家使用。</p><span class="route-link">翻开笔记 ↗</span></a>
+          <a class="route-card route-card--three" href="projects.html"><span class="route-number">03</span><span class="route-symbol">✺</span><h3>Projects</h3><p>应用开发、概念产品和美术设计，都在这里汇总。</p><span class="route-link">查看项目 ↗</span></a>
+          <a class="route-card route-card--four" href="blog.html"><span class="route-number">04</span><span class="route-symbol">❋</span><h3>Blog</h3><p>分享音乐、阅读和生活里没有熄灭的信号。</p><span class="route-link">阅读 Blog ↗</span></a>
+          <a class="route-card route-card--five" href="about.html"><span class="route-number">05</span><span class="route-symbol">✷</span><h3>About</h3><p>认识这座小宇宙的建造者，也欢迎留下你的信号。</p><span class="route-link">关于 Faded ↗</span></a>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer"><span>FADED / KEEP BLOOMING</span><span>Made with curiosity, notes and a little starlight.</span></footer>
+  </div>
+  <script src="assets/ui/script.js?v=record-flowers"></script>
+</body>
+</html>

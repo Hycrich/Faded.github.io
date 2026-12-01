@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 336 54">
+  <defs>
+    <g id="petals">
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(0)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(30)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(60)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(90)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(120)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(150)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(180)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(210)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(240)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(270)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(300)"/>
+      <ellipse cy="-25" rx="8" ry="23" transform="rotate(330)"/>
+    </g>
+    <path id="sprig" d="M0 0 Q10 -11 23 -10 Q16 -1 0 0Z"/>
+    <g id="gold">
+      <use xlink:href="#petals" fill="#ef921c"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#ffc640"/>
+      <circle r="17" fill="#49312b"/><circle cx="-4" cy="-4" r="2" fill="#ffc640" opacity=".65"/>
+    </g>
+    <g id="coral">
+      <use xlink:href="#petals" fill="#d93543"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#ff7141"/>
+      <circle r="10" fill="#76273b"/><circle cx="-4" cy="-4" r="2" fill="#ff7141" opacity=".65"/>
+    </g>
+    <g id="blue">
+      <use xlink:href="#petals" fill="#629fc9"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#a8daf1"/>
+      <circle r="10" fill="#edc56a"/><circle cx="-4" cy="-4" r="2" fill="#a8daf1" opacity=".65"/>
+    </g>
+    <g id="rose">
+      <use xlink:href="#petals" fill="#da5a92"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#f9afce"/>
+      <circle r="10" fill="#733459"/><circle cx="-4" cy="-4" r="2" fill="#f9afce" opacity=".65"/>
+    </g>
+    <g id="lilac">
+      <use xlink:href="#petals" fill="#9980c9"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#cec2ee"/>
+      <circle r="10" fill="#edb75b"/><circle cx="-4" cy="-4" r="2" fill="#cec2ee" opacity=".65"/>
+    </g>
+    <g id="peach">
+      <use xlink:href="#petals" fill="#e79e84"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#ffd9b1"/>
+      <circle r="12" fill="#ac6960"/>
+    </g>
+    <g id="cream">
+      <use xlink:href="#petals" fill="#d7ae75"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#fff1c7"/>
+      <circle r="12" fill="#a46d4a"/>
+    </g>
+    <g id="heather">
+      <use xlink:href="#petals" fill="#ab84ae"/>
+      <use xlink:href="#petals" transform="rotate(15) scale(.78)" fill="#e4bcd1"/>
+      <circle r="12" fill="#8d5869"/>
+    </g>
+  </defs>
+  <view id="flowers" viewBox="0 100 500 100"/>
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#727d62" stroke-width="2" d="M0 29 Q42 15 84 29 T168 29 T252 29 T336 29"/>
+    <path stroke="#aab994" stroke-width="1.5" d="M0 29 Q42 43 84 29 T168 29 T252 29 T336 29"/>
+  </g>
+  <g fill="#93a588">
+    <use xlink:href="#sprig" transform="translate(2 28) rotate(9)"/>
+    <use xlink:href="#sprig" transform="translate(47 27) rotate(-14)"/>
+    <use xlink:href="#sprig" transform="translate(73 31) rotate(33)"/>
+    <use xlink:href="#sprig" transform="translate(98 30) rotate(-41)"/>
+    <use xlink:href="#sprig" transform="translate(128 34) rotate(31)"/>
+    <use xlink:href="#sprig" transform="translate(152 31) rotate(-25)"/>
+    <use xlink:href="#sprig" transform="translate(183 26) rotate(45)"/>
+    <use xlink:href="#sprig" transform="translate(210 23) rotate(4)"/>
+    <use xlink:href="#sprig" transform="translate(236 24) rotate(56)"/>
+    <use xlink:href="#sprig" transform="translate(268 27) rotate(-15)"/>
+    <use xlink:href="#sprig" transform="translate(303 33) rotate(29)"/>
+    <use xlink:href="#sprig" transform="translate(324 31) rotate(-27)"/>
+  </g>
+  <g>
+    <use xlink:href="#blue" transform="translate(8 31) scale(0.13)"/>
+    <use xlink:href="#heather" transform="translate(21 18) scale(0.23)"/>
+    <use xlink:href="#rose" transform="translate(36 36) scale(0.3)"/>
+    <use xlink:href="#peach" transform="translate(53 20) scale(0.4)"/>
+    <use xlink:href="#gold" transform="translate(74 34) scale(0.16)"/>
+    <use xlink:href="#cream" transform="translate(87 21) scale(0.13)"/>
+    <use xlink:href="#lilac" transform="translate(100 39) scale(0.21)"/>
+    <use xlink:href="#blue" transform="translate(121 24) scale(0.32)"/>
+    <use xlink:href="#cream" transform="translate(144 31) scale(0.42)"/>
+    <use xlink:href="#rose" transform="translate(163 16) scale(0.17)"/>
+    <use xlink:href="#coral" transform="translate(177 29) scale(0.24)"/>
+    <use xlink:href="#heather" transform="translate(200 22) scale(0.37)"/>
+    <use xlink:href="#blue" transform="translate(219 37) scale(0.14)"/>
+    <use xlink:href="#peach" transform="translate(231 19) scale(0.18)"/>
+    <use xlink:href="#rose" transform="translate(251 32) scale(0.41)"/>
+    <use xlink:href="#cream" transform="translate(271 17) scale(0.2)"/>
+    <use xlink:href="#lilac" transform="translate(285 37) scale(0.17)"/>
+    <use xlink:href="#blue" transform="translate(305 25) scale(0.35)"/>
+    <use xlink:href="#gold" transform="translate(325 31) scale(0.19)"/>
+  </g>
+  <!-- Individual blossoms for the theme switch, addressed through the flowers view. -->
+  <use xlink:href="#gold" transform="translate(50 150)"/>
+  <use xlink:href="#coral" transform="translate(150 150)"/>
+  <use xlink:href="#blue" transform="translate(250 150)"/>
+  <use xlink:href="#rose" transform="translate(350 150)"/>
+  <use xlink:href="#lilac" transform="translate(450 150)"/>
+</svg>

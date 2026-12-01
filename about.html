@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><link rel=icon type=image/png href=assets/site-icon.png><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>About — Faded</title><link rel="stylesheet" href="assets/ui/styles.css?v=20260908-scrollbars"><link rel="stylesheet" href="assets/ui/about.css?v=20260908-3"></head>
+<body><div class="site-shell" data-page="about">
+  <aside class="archive-sidebar"><a class="archive-brand" href="index.html"><span class="archive-brand__mark">✦</span><span>Faded</span></a><div class="archive-side-note">PERSONAL<br>ARCHIVE / 2026</div><div class="archive-side-rule"></div><nav class="archive-nav" aria-label="主导航"><a class="archive-nav__link" href="index.html" data-page-link="home"><span>00</span>Home</a><a class="archive-nav__link" href="notes.html" data-page-link="notes"><span>01</span>Notes</a><a class="archive-nav__link" href="tutorials.html" data-page-link="tutorials"><span>02</span>Tutorials</a><a class="archive-nav__link" href="projects.html" data-page-link="projects"><span>03</span>Projects</a><a class="archive-nav__link" href="blog.html" data-page-link="blog"><span>04</span>Blog</a><a class="archive-nav__link is-active" href="about.html" data-page-link="about"><span>05</span>About</a></nav><div class="archive-sidebar__footer"><span class="archive-status"><i></i> ONLINE / WRITING</span><span>© FADED</span></div></aside>
+  <header class="top-strip"><span>FADED / ABOUT</span><span>MEET THE MAKER <b>↗</b></span><button class="theme-button" type="button" data-theme-toggle aria-label="切换深色模式">◐</button></header>
+  <main class="site-main"><section class="page-shell"><div class="page-heading"><p class="eyebrow">05 / ABOUT · PROFILE</p><h1>你好，<br><em>我是 Faded。</em></h1><p>一名学生、开发者、创作者和记录者。喜欢把复杂的东西拆开，也喜欢在它们重新长出形状时，留下一点痕迹。</p></div><div class="about-card about-card--page"><div><p class="eyebrow">A FEW THINGS ABOUT ME</p><h2>慢慢做，认真记。</h2><p>我把这个网站当作一间可以回来的房间：有学习时留下的纸张，有项目正在发芽的角落，也有音乐、阅读和生活偶尔投下来的光。</p><button class="signal-button" type="button" data-open-signal aria-haspopup="dialog" aria-controls="signal-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>留下信号</button></div><div class="about-mark"><span>F</span><small>STAY CURIOUS<br>KEEP MOVING</small></div></div><div class="contact-strip"><span>OPEN FOR A GOOD CONVERSATION</span><a href="mailto:hello@faded.example">hello@faded.example ↗</a></div></section></main>
+  <footer class="site-footer"><span>ABOUT / KEEP CURIOUS</span><span>Thank you for stopping by.</span></footer>
+</div><script src="assets/ui/script.js?v=20260908-scrollbars"></script><dialog class="signal-dialog" id="signal-dialog" aria-labelledby="signal-title" aria-describedby="signal-intro">
+  <header class="signal-dialog__header"><p class="signal-dialog__eyebrow">A NOTE BETWEEN US</p><h2 id="signal-title">留下你的信号。</h2><p class="signal-dialog__intro" id="signal-intro">一句问候、一个想法，或是最近喜欢的一首歌。<br>很高兴在这里遇见你。</p><button class="signal-dialog__close" type="button" data-close-signal aria-label="关闭留言框" autofocus>×</button></header>
+  <div class="signal-dialog__body" data-signal-scroll>
+  <p class="signal-dialog__note">用一个昵称打声招呼，或用 GitHub 账号留下你的想法。</p>
+  <div class="signal-tabs" role="tablist" aria-label="选择留言方式">
+    <button id="signal-tab-anonymous" type="button" role="tab" aria-selected="true" aria-controls="signal-anonymous" data-signal-mode="anonymous">昵称留言<span>无需登录</span></button>
+    <button id="signal-tab-github" type="button" role="tab" aria-selected="false" aria-controls="signal-github" tabindex="-1" data-signal-mode="github">GitHub 留言<span>使用账号</span></button>
+  </div>
+  <section id="signal-anonymous" role="tabpanel" aria-labelledby="signal-tab-anonymous">
+    <p class="signal-service-status" id="signal-anonymous-status" data-anonymous-status role="status">昵称留言暂未开通，目前无法发布。</p>
+    <form class="signal-compose" data-anonymous-preview onsubmit="return false">
+      <label for="signal-nickname">昵称 <span>必填</span></label>
+      <input id="signal-nickname" name="nickname" maxlength="40" required autocomplete="nickname" placeholder="希望大家怎么称呼你？">
+      <label for="signal-message">留言</label>
+      <textarea id="signal-message" name="message" rows="5" maxlength="2000" required placeholder="写下你想留下的话…"></textarea>
+      <div class="signal-compose__footer"><small>留言将公开展示，无需提供邮箱。</small><button type="submit" disabled aria-describedby="signal-anonymous-status">发布留言</button></div>
+    </form>
+    <div data-anonymous-comments></div>
+  </section>
+  <section id="signal-github" role="tabpanel" aria-labelledby="signal-tab-github" hidden><div class="signal-dialog__loading" data-signal-status role="status">正在连接留言板…</div><div data-signal-comments></div></section>
+  <p class="signal-dialog__note signal-board-note">两种方式的公开留言分别展示在各自的页签中。</p>
+</div>
+  <div class="signal-dialog__rail" hidden aria-hidden="true"><i class="signal-dialog__thumb"></i></div>
+</dialog>
+<script src="assets/ui/comments-config.js?v=20260908-1"></script><script src="assets/ui/about.js?v=20260908-3"></script></body></html>

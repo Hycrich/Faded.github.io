@@ -1,38 +1,88 @@
+site_dir: .pages-build
+hooks:
+  - tools/pages_build.py
+
 site_name: Faded's Website
-site_description: Faded的网页
+site_description: Faded 的个人档案：学习、项目与灵感
 site_author: Faded
+site_url: https://hycrich.github.io/Faded.github.io/
+repo_url: https://github.com/Hycrich/Faded.github.io
+repo_name: Hycrich/Faded.github.io
 
-# 主题配置
 theme:
-  name: material  # 推荐使用 material 主题
+  name: material
+  language: zh
+  favicon: assets/images/favicon.svg
+  features:
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.tracking
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: fontawesome/solid/moon
+        name: 切换至浅色模式
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: fontawesome/solid/sun
+        name: 切换至深色模式
 
-# 插件
 plugins:
   - search
 
-# 导航菜单
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+
 nav:
   - Home: index.md
-  - Tutorials: tutorials.md
+  - Tutorials:
+      - Overview: tutorials.md
+      - Build log: Tutorials/Website_Build.md
+      - Sketch to page: Tutorials/Idea_to_Page.md
+      - Working notes: Tutorials/Workflow.md
   - Notes:
-    - Computer System I: Notes/Computer_System_I.md
-    - Computer System II: Notes/Computer_System_II.md
-    - FDS: Notes/FDS.md
-    - ADS: 
-      - Lecture: Notes/ADS/Lecture.md
-      - Homework: Notes/ADS/Homework.md
-    - Discreted Math: Notes/Discreted_Math.md
-    - General Physics I: Notes/General_Physics_I.md
-    - General Physics II: Notes/General_Physics_II.md
-    - Command Line: Notes/Command_Line.md
-  - Projects: 
-    - IPaper: Projects/IPaper.md
-    - Literature: Projects/Literature.md
+      - Computer System I: Notes/Computer_System_I.md
+      - Computer System II: Notes/Computer_System_II.md
+      - FDS: Notes/FDS.md
+      - ADS:
+          - Lecture: Notes/ADS/Lecture.md
+          - Homework: Notes/ADS/Homework.md
+      - Discreted Math: Notes/Discreted_Math.md
+      - General Physics I: Notes/General_Physics_I.md
+      - General Physics II: Notes/General_Physics_II.md
+      - Command Line: Notes/Command_Line.md
+  - Projects:
+      - IPaper: Projects/IPaper.md
+      - Literature: Projects/Literature.md
   - Blog: blog.md
   - About: about.md
 
-# 额外配置
+extra_css:
+  - assets/music-room/concert.css
+  - assets/music-room/flowers.css
+  - stylesheets/extra.css
+  - assets/concert/film.css
+  - assets/park/visit.css
+  - assets/introduction/intro.css
+
+extra_javascript:
+  - assets/music-room/concert.js
+  - assets/music-room/flowers.js
+  - javascripts/extra.js
+  - assets/concert/film.js
+  - assets/park/visit.js?v=coastal-v07
+
 extra:
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/Hycrich
+      name: GitHub

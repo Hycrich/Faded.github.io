@@ -1,0 +1,11 @@
+/.pages-build/
+/site/
+/mkdocs-env/
+/.venv/
+__pycache__/
+*.py[cod]
+*.orig
+*:Zone.Identifier
+.env
+.env.*
+!.env.example

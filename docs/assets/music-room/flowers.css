@@ -1,0 +1,41 @@
+.album-wall .album-card { position: relative; }
+.sleeve-flowers {
+  position: absolute;
+  inset: 8px 5px auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+.sleeve-flower {
+  position: absolute;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--turn)) scale(.18);
+  transition: opacity .18s ease, transform .22s ease;
+}
+.sleeve-flower svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 3px 2px rgba(52, 30, 48, .19));
+}
+@keyframes sleeve-flower-open {
+  from { opacity: 0; transform: translate(-50%, -30%) rotate(var(--turn)) scale(.18); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.album-wall .album-card:focus-visible { z-index: 5; }
+.album-card:focus-visible .sleeve-flower {
+  animation: sleeve-flower-open .48s cubic-bezier(.2,.85,.3,1.15) var(--delay) both;
+}
+@media (hover: hover) and (pointer: fine) {
+  .album-wall .album-card:hover { z-index: 5; }
+  .album-card:hover .sleeve-flower {
+    animation: sleeve-flower-open .48s cubic-bezier(.2,.85,.3,1.15) var(--delay) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .album-card:is(:hover, :focus-visible) .sleeve-flower {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -50%);
+    transition: none;
+  }
+}

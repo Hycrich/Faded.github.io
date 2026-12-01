@@ -1,0 +1,77 @@
+body.is-home .md-content__inner::before { display: none; }
+
+.park-visit {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  color: #fff9ef;
+  background: #718797 url("day.jpg") center / cover no-repeat;
+  font-family: inherit;
+}
+[data-theme="dark"] .park-visit { background: #231d38 url("night.jpg") center / cover no-repeat; }
+.park-visit canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; }
+.park-visit.is-ready canvas { opacity: 1; }
+.park-visit.is-walking canvas { cursor: none; touch-action: none; }
+.park-visit::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(0deg,rgba(28,20,37,.82),rgba(30,23,38,.43) 15%,transparent 45%);
+}
+.park-visit .park-hud {
+  position: absolute; z-index: 1; left: clamp(20px,5vw,88px); right: clamp(20px,5vw,88px);
+  bottom: max(32px,6svh); pointer-events: none;
+}
+.park-visit .park-title {
+  color: inherit; font: 600 clamp(34px,4.9vw,76px)/1.15 "Noto Serif SC","Songti SC",serif;
+  letter-spacing: .035em; margin: 0 0 18px; text-shadow: 0 2px 16px rgba(30,20,38,.25);
+}
+.park-visit .park-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.park-visit .park-enter,.park-visit .park-next,.park-pad button {
+  pointer-events: auto; cursor: pointer; font: inherit; font-size: 15px; font-weight: 650; line-height: 1.2;
+  color: #fff8ef; text-decoration: none; text-shadow: none;
+}
+.park-visit .park-enter,.park-pad button {
+  border: 1px solid rgba(255,248,240,.64); border-radius: 99px; min-height: 44px;
+  padding: 0 19px; background: #563748;
+}
+.park-visit .park-enter:disabled { opacity: .7; }
+.park-visit .park-hint { font-size: 14px; margin: 0; line-height: 1.6; color: #fff6ea; }
+.park-visit .park-next {
+  margin-left: auto; min-height: 44px; display: inline-flex; gap: 8px; align-items: center;
+  border-bottom: 1px solid rgba(255,248,240,.62);
+}
+.park-next::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.park-visit :is(button,a,canvas):focus-visible { outline: 2px solid #ffd783; outline-offset: 3px; }
+.park-visit .park-hint:empty,
+.park-visit.is-walking :is(.park-title,.park-enter,.park-hint),
+.park-visit[data-input="mouse"] .park-actions { display: none; }
+.park-guide { display: none; }
+.park-visit[data-input="mouse"] .park-guide {
+  position: absolute; z-index: 1; bottom: max(18px,env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%); display: flex; justify-content: center;
+  width: max-content; max-width: calc(100% - 24px); flex-wrap: wrap; gap: 5px 15px;
+  padding: 7px 14px; border-radius: 14px; background: rgba(40,29,43,.84);
+  color: #fff5eb; font: 14px/1.5 system-ui,sans-serif; pointer-events: none;
+}
+.park-guide span { display: inline-flex; align-items: center; gap: 4px; }
+.park-guide kbd {
+  padding: 0 4px; border: 1px solid #ad989e; border-radius: 4px; background: transparent;
+  box-shadow: none; color: inherit; font: 600 13px/1.45 system-ui,sans-serif;
+}
+.park-visit.is-walking::after { background: linear-gradient(0deg,rgba(28,20,37,.75),transparent 20%); }
+.park-pad { display: none; }
+.park-visit:is([data-input="touch"],[data-input="panel-touch"]) .park-pad { position: absolute; z-index: 1; right: 20px; bottom: 105px; display: grid; grid-template-columns: repeat(3,44px); gap: 3px; }
+  .park-pad button { padding: 0; touch-action: none; }
+  .park-pad button:first-child { grid-column: 2; }
+  .park-pad button:nth-child(2) { grid-column: 1; }
+  .park-pad [data-move="ArrowUp"] { grid-area: 1 / 1; }
+  .park-pad [data-move="ArrowDown"] { grid-area: 1 / 3; }
+@media(max-width:650px) {
+  .park-visit .park-hud { bottom: max(22px,env(safe-area-inset-bottom)); }
+  .park-visit .park-title { margin-bottom: 12px; }
+  .park-visit .park-hint { order: 3; width: 100%; }
+}
+
+.park-visit:not([data-input="panel-touch"]) .park-pad :is([data-move="ArrowLeft"],[data-move="ArrowRight"]) { display: none; }

@@ -1,0 +1,66 @@
+.signal-button { align-items:center; background:#432139; border:1px solid #432139; border-radius:16px; color:#fff8f0; cursor:pointer; display:inline-flex; font-weight:650; gap:12px; margin-top:30px; padding:16px 25px; box-shadow:0 6px 0 rgba(67,33,57,.08); transition:transform .25s ease,background .25s ease,box-shadow .25s ease; }
+.signal-button svg { width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5; }
+.signal-button:hover { background:#63365f;transform:translateY(-3px);box-shadow:0 10px 24px rgba(67,33,57,.16); }
+.signal-button:focus-visible,.signal-dialog button:focus-visible { outline:3px solid #ee6b55;outline-offset:4px; }
+.signal-dialog { background:#fffdf9;border:1px solid rgba(67,33,57,.1);border-radius:30px;box-shadow:0 35px 100px rgba(43,26,39,.24);color:#432139;height:min(720px,84dvh);width:min(760px,calc(100vw - 40px));max-width:none;max-height:none;padding:0;overflow:hidden;opacity:0;transform:translateY(24px) scale(.96);transition:opacity .32s ease,transform .45s cubic-bezier(.2,.8,.2,1); }
+.signal-dialog.is-open { opacity:1;transform:translateY(0) scale(1); }
+.signal-dialog::backdrop { background:rgba(43,26,39,0);backdrop-filter:blur(0);transition:background .32s ease,backdrop-filter .32s ease; }
+.signal-dialog.is-open::backdrop { background:rgba(43,26,39,.3);backdrop-filter:blur(8px); }
+.signal-dialog__header { padding:32px 40px 22px;border-bottom:1px solid rgba(67,33,57,.1);position:relative; }
+.signal-dialog__eyebrow { font-size:10px;letter-spacing:.2em;color:#bf5d50;margin:0 0 10px; }
+.signal-dialog h2 { font:700 34px/1.3 'Noto Serif SC',serif;letter-spacing:-.04em;margin:0 0 10px; }
+.signal-dialog__intro { color:#8a6b79;font-size:14px;line-height:1.8;margin:0;max-width:calc(100% - 24px); }
+.signal-dialog__close { position:absolute;right:24px;top:26px;width:36px;height:36px;border:1px solid rgba(67,33,57,.14);border-radius:50%;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer;transition:background .2s ease,transform .2s ease; }
+.signal-dialog__close:hover { background:#ffd7c9;transform:rotate(90deg); }
+.signal-dialog__body { flex:1;min-height:0;overflow:auto;padding:22px 32px 32px;scrollbar-width:none!important; }
+.signal-dialog__body::-webkit-scrollbar { display:none!important; }
+.signal-dialog[open] { display:flex;flex-direction:column; }
+.signal-dialog__note { font-size:12px;color:#8a6b79;line-height:1.8;margin:0 8px 18px; }
+.signal-dialog__loading { border:1px solid rgba(67,33,57,.1);border-radius:18px;padding:32px;text-align:center;color:#8a6b79;font-size:14px; }
+.signal-dialog__loading p { margin:0 0 12px; }
+.signal-dialog__loading a { color:#b94d42; }
+.signal-dialog__loading[hidden] { display:none; }
+.signal-dialog .utterances { max-width:none; }
+.signal-dialog__rail { position:absolute;right:5px;top:12px;bottom:12px;width:16px;touch-action:none;cursor:pointer; }
+.signal-dialog__rail[hidden] { display:none; }
+.signal-dialog__thumb { display:block;position:absolute;left:6px;top:0;width:3px;height:36px;border-radius:10px;background:#ee6b55; }
+.signal-dialog[data-theme=dark] { background:#2a2030;color:#fff3ea;border-color:rgba(255,243,234,.15); }
+.signal-dialog[data-theme=dark] .signal-dialog__intro,.signal-dialog[data-theme=dark] .signal-dialog__note { color:#c7aab8; }
+.signal-dialog[data-theme=dark] .signal-dialog__header { border-color:rgba(255,243,234,.15); }
+@media(max-width:600px) { .signal-dialog { width:calc(100vw - 24px);height:86dvh;border-radius:24px; }.signal-dialog__header{padding:28px 24px 20px;}.signal-dialog h2{font-size:29px;}.signal-dialog__body{padding:18px 14px 24px;}.signal-dialog__close{right:18px;top:20px;} }
+@media(prefers-reduced-motion:reduce) { .signal-dialog,.signal-dialog::backdrop,.signal-button { transition:none; } }
+.signal-tabs { display:flex;gap:8px;padding:5px;background:rgba(138,107,121,.07);border-radius:16px;margin:0 8px 22px; }
+.signal-tabs button { flex:1;display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer;padding:13px 10px;font-size:14px;transition:background .2s ease,box-shadow .2s ease; }
+.signal-tabs button[aria-selected=true] { background:#fffdf9;box-shadow:0 3px 12px rgba(67,33,57,.08); }
+.signal-tabs button span { font-size:10px;color:#8a6b79; }
+.signal-dialog [role=tabpanel][hidden],.signal-compose[hidden] { display:none; }
+.signal-service-status { margin:0 8px 18px;padding:12px 16px;border-radius:12px;background:rgba(238,107,85,.06);font-size:12px;line-height:1.7;color:#8a6b79; }
+.signal-service-status[hidden] { display:none; }
+.signal-compose { margin:0 8px; }
+.signal-compose label { display:block;font-size:13px;font-weight:650;margin:18px 0 10px; }
+.signal-compose label span { font-size:11px;font-weight:400;color:#8a6b79;margin-left:8px; }
+.signal-compose input,.signal-compose textarea { display:block;width:100%;box-sizing:border-box;border:1px solid rgba(138,107,121,.22);border-radius:12px;background:transparent;color:inherit;font-family:inherit;font-size:14px;line-height:1.7;padding:13px 16px;outline:none; }
+.signal-compose textarea { resize:vertical;min-height:125px; }
+.signal-compose input:focus,.signal-compose textarea:focus { border-color:#ee6b55;box-shadow:0 0 0 3px rgba(238,107,85,.1); }
+.signal-compose__footer { display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px; }
+.signal-compose__footer small { color:#8a6b79;font-size:12px; }
+.signal-compose button { background:#432139;border:0;border-radius:12px;color:#fff8f0;padding:12px 22px;white-space:nowrap; }
+.signal-compose button:disabled { opacity:.45;cursor:not-allowed; }
+.signal-board-note { margin-top:24px;font-size:11px; }
+.signal-dialog [data-anonymous-comments] { --waline-theme-color:#ee6b55;--waline-active-color:#d95449;--waline-bg-color:transparent;--waline-bg-color-light:transparent;--waline-border-color:rgba(138,107,121,.2);--waline-border:1px solid var(--waline-border-color);--waline-border-radius:12px;--waline-font-size:14px;--waline-color:#432139;--waline-info-color:#8a6b79;--waline-white:#fffdf9; }
+.signal-dialog .wl-editor { min-height:150px; }
+.signal-dialog .wl-btn { border-radius:12px; }
+.signal-dialog[data-theme=dark] [data-anonymous-comments] { --waline-color:#fff3ea;--waline-info-color:#c7aab8;--waline-white:#2a2030; }
+.signal-dialog[data-theme=dark] .signal-tabs button[aria-selected=true] { background:#432d45; }
+.signal-dialog[data-theme=dark] .signal-service-status,.signal-dialog[data-theme=dark] .signal-tabs button span,.signal-dialog[data-theme=dark] .signal-compose__footer small { color:#c7aab8; }
+@media(max-width:600px) { .signal-tabs button{flex-direction:column;gap:3px;}.signal-compose__footer small{max-width:135px;} }
+/* Expand the button surface across its containing About card. */
+.about-card--page { position:relative;isolation:isolate;overflow:hidden; }
+.about-card--page > div { position:relative;z-index:1; }
+.signal-card-fill { position:absolute;z-index:0;pointer-events:none;left:var(--signal-x,0px);top:var(--signal-y,0px);width:var(--signal-width,0px);height:var(--signal-height,0px);border-radius:16px;background:#432139;opacity:0;transition:left .7s cubic-bezier(.22,1,.36,1),top .7s cubic-bezier(.22,1,.36,1),width .7s cubic-bezier(.22,1,.36,1),height .7s cubic-bezier(.22,1,.36,1),border-radius .7s ease,opacity .2s ease; }
+.about-card--page.is-signal-hover .signal-card-fill { left:0;top:0;width:100%;height:100%;border-radius:28px;opacity:1; }
+.about-card--page h2,.about-card--page p,.about-card--page .about-mark { transition:color .45s ease,border-color .45s ease; }
+.about-card--page.is-signal-hover h2,.about-card--page.is-signal-hover p,.about-card--page.is-signal-hover .about-mark { color:#fff8f0;border-color:rgba(255,248,240,.4); }
+.about-card--page .signal-button { position:relative;transform:none;background:#432139;transition:box-shadow .3s ease,border-color .3s ease; }
+.about-card--page.is-signal-hover .signal-button { background:#432139;transform:none;border-color:rgba(255,248,240,.35);box-shadow:none; }
+@media(prefers-reduced-motion:reduce) { .signal-card-fill,.about-card--page h2,.about-card--page p,.about-card--page .about-mark { transition:none; } }
