@@ -27,8 +27,10 @@
     const groundEyeHeight = 1.95;
     const overview = coastal ? {} : {pos:[-64,12,27], yaw:.47, pitch:-.08};
     function setCoastalView(){
-      Object.assign(overview,park.dataset.scene === 'sunrise'
+      Object.assign(overview,{zoom:1},park.dataset.scene === 'sunrise'
         ? {pos:[42,100,29],yaw:-2.78,pitch:-.17}
+        : park.concertLook?.slot === 'haikou' && shell.dataset.theme === 'dark'
+        ? {pos:[3.5,104,30],yaw:Math.PI+.028,pitch:-.065,zoom:1.68}
         : {pos:[19,49,9],yaw:-2.85,pitch:.095});
     }
     if(coastal)setCoastalView();
@@ -60,7 +62,7 @@
       canvas.focus({preventScroll:true});
       // Look along the sightline to the runway where it meets the main stage.
       const dx=-spawn[0], dy=(coastal ? -9 : 109)-spawn[1];
-      moveCameraTo({pos:spawn,yaw:Math.atan2(dx,dy),pitch:Math.atan2(2-spawn[2],Math.hypot(dx,dy))});
+      moveCameraTo({pos:spawn,zoom:1,yaw:Math.atan2(dx,dy),pitch:Math.atan2(2-spawn[2],Math.hypot(dx,dy))});
     }
     function moveCameraTo(target){
       const angle=target.yaw-cam.yaw;
@@ -82,6 +84,7 @@
       for(let axis=0;axis<3;axis++){
         cam.pos[axis]=from.pos[axis]+(target.pos[axis]-from.pos[axis])*eased;
       }
+      cam.zoom=(from.zoom??1)+((target.zoom??1)-(from.zoom??1))*eased;
       cam.yaw=from.yaw+turn*eased;
       cam.pitch=from.pitch+(target.pitch-from.pitch)*eased;
     }
@@ -204,7 +207,13 @@
       visible=entry.isIntersecting;
       if(!visible && walking)endWalk();wake();
     }).observe(park);
-    new MutationObserver(()=>{if(visible)render();}).observe(shell,{attributes:true,attributeFilter:['data-theme']});
+    new MutationObserver(()=>{
+      if(coastal && park.concertLook?.slot === 'haikou'){
+        setCoastalView();
+        if(!walking && !cameraTransition)Object.assign(cam,overview,{pos:[...overview.pos]});
+      }
+      if(visible)render();
+    }).observe(shell,{attributes:true,attributeFilter:['data-theme']});
     new ResizeObserver(()=>{if(visible)render();}).observe(park);
     motion.addEventListener('change',wake);
     function fallback(){

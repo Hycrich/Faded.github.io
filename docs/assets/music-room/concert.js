@@ -122,6 +122,14 @@
 
   function cardLighting(number) {
     if(number === 58) return null;
+    const date = concerts[number - 1][0];
+    if (["2025.11.28", "2025.11.29", "2025.11.30"].includes(date)) {
+      return {
+        slot: "haikou", arrangement: "paired",
+        primary: [.43,.31,.78], accent: [1,.70,.74],
+        beamA: [.37,.85,.97], beamB: [.70,.49,.98]
+      };
+    }
     const slot = (number < 58 ? number - 1 : number - 2) % palettes.length;
     const [primary, accent, beamA, beamB] = palettes[slot];
     return { primary, accent, beamA, beamB, slot, arrangement: ["fan","paired","sweep"][(number-1)%3] };

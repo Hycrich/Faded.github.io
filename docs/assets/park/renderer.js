@@ -15,7 +15,7 @@ window.createParkRenderer = async function (canvas, park) {
     uniform vec3 primaryLight, accentLight, beamA, beamB;
     uniform bool hasConcertLook;
     uniform float arrangement;
-    uniform bool prism;
+    uniform bool prism, haikouNight;
   `;
   function program(vertex, fragment) {
     const shaders = [vertex, fragment].map((body, i) => {
@@ -85,6 +85,7 @@ window.createParkRenderer = async function (canvas, park) {
       vec3 dark=mix(vec3(.16,.11,.21),vec3(.018,.028,.086),smoothstep(-.03,.5,h));
       vec2 star=vec2(atan(d.y,d.x),asin(d.z))*340.;
       dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
+      if(haikouNight)dark=mix(vec3(.105,.15,.235),vec3(.049,.075,.14),smoothstep(0.,.8,h));
       if(sunrise>.5){
         day=dawnLight(d,eye);
       }
@@ -149,6 +150,15 @@ window.createParkRenderer = async function (canvas, park) {
         float flame=.5+.5*sin(world.z*.48+3.*sin(world.x*.3-clock*.7)+clock);
         vec3 fire=mix(vec3(.96,.088,.016),vec3(1.,.87,.25),flame*flame);
         if(hasConcertLook)fire=mix(primaryLight*.76,accentLight,flame*flame);
+        if(haikouNight){
+          // A single moving cloud field spans the stepped facade and the side screens.
+          vec2 uv=world.xz*.115+vec2(clock*.10,-clock*.045);
+          vec2 swirl=vec2(noise(uv*.68),noise(uv*.68+9.));
+          float cloud=noise(uv+3.6*swirl)*.76+.24*noise(uv*2.+swirl);
+          fire=mix(vec3(.22,.19,.56),primaryLight,smoothstep(.16,.47,cloud));
+          fire=mix(fire,accentLight,smoothstep(.40,.72,cloud));
+          fire+=vec3(.14,.095,.04)*smoothstep(.64,.80,cloud);
+        }
         dark=mix(albedo*vec3(.45,.34,.43)+(hasConcertLook ? primaryLight*.19 : vec3(.32,.105,.03))*exp(-length(world.xy)/70.),fire,led);
         day=mix(day,vec3(.64,.25,.09)+vec3(.24,.19,.06)*flame,led);
         if(sunrise>.5){
@@ -184,6 +194,11 @@ window.createParkRenderer = async function (canvas, park) {
         float distanceToStage=length(world.xy-vec2(0.,${coastal ? '0.' : '117.'}));
         dark+=albedo*primaryLight*.63*exp(-distanceToStage/83.);
       }
+      if(haikouNight){
+        vec2 pool=(world.xy-vec2(0.,23.))/vec2(57.,42.);
+        vec3 wash=mix(beamA,accentLight,smoothstep(-20.,20.,-world.x));
+        dark+=(.16+.4*albedo)*wash*exp(-dot(pool,pool))*(1.-led);
+      }
       if(globe){
         vec3 n=normalize(world-vec3(0.,55.,18.));
         vec3 rock=marsRock(n);
@@ -192,6 +207,11 @@ window.createParkRenderer = async function (canvas, park) {
         dark=rock*vec3(.98,.77,.68)*(.35+.91*max(dot(n,normalize(vec3(-.35,-.85,.45))),0.));
       }
       if(globe && hasConcertLook)dark+=rockNoise(normalize(world-vec3(0.,55.,18.))*4.)*primaryLight*.29;
+      if(globe && haikouNight){
+        vec3 n=normalize(world-vec3(0.,55.,18.));
+        dark=mix(vec3(.72,.35,.24),vec3(1.,.73,.49),rockNoise(n*6.))
+          *(.48+.57*max(dot(n,normalize(vec3(-.4,.72,.7))),0.));
+      }
       vec3 haze=mix(vec3(.91,.81,.74),vec3(.135,.10,.175),night);
       float fog=1.-exp(-.0015*length(world-eye));
       if(sunrise>.5){haze=vec3(1.,.72,.46);fog=1.-exp(-.0035*length(world-eye));}
@@ -317,6 +337,10 @@ window.createParkRenderer = async function (canvas, park) {
       tint=vec4(mix(vec3(.64,.29,.025),vec3(1.,.94,.55),shine),step(0.,age)*smoothstep(.15,2.,p.z));
       if(hasConcertLook){
         vec3 foilColor=mix(primaryLight,accentLight,step(.45,random(id+8.)));
+        if(haikouNight){
+          int band=gl_InstanceID%4;
+          foilColor=band==0 ? beamA : band==1 ? accentLight : band==2 ? beamB : vec3(1.,.79,.37);
+        }
         tint.rgb=mix(foilColor*.6,mix(foilColor,vec3(1.),.55),shine);
       }
       gl_Position=project(p);
@@ -326,11 +350,16 @@ window.createParkRenderer = async function (canvas, park) {
       int shell=gl_InstanceID/240;
       float k=float(shell), star=float(gl_InstanceID%240), trail=float(gl_VertexID)/7.;
       float delay=k*.24+random(k+41.)*.35;
-      if(hasConcertLook && arrangement==1.)delay=abs(k-5.)*.31;
+      if(hasConcertLook && arrangement==1.)delay=abs(k-(haikouNight ? 2. : 5.))*.31;
       if(hasConcertLook && arrangement==0.)delay=mod(k,3.)*.57;
-      float t=elapsed-delay-trail*.28;
+      float t=elapsed-delay-trail*(haikouNight ? .60 : .28);
       vec3 launch=vec3(-74.+k*14.8,-47.-18.*random(k+9.),1.);
       vec3 apex=launch+vec3(8.*sin(k+variation),-4.,37.+26.*random(k+57.));
+      if(haikouNight){
+        launch.x=-70.+35.*k;
+        apex.x=launch.x;
+        apex.z=44.+16.*random(k+57.);
+      }
       float ascent=clamp(t/1.05,0.,1.);
       vec3 p=mix(launch,apex,ascent*(1.6-.6*ascent));
       float age=max(t-1.05,0.);
@@ -342,6 +371,7 @@ window.createParkRenderer = async function (canvas, park) {
       vec3 gold=vec3(1.,.72,.24), pink=vec3(1.,.31,.43), ice=vec3(.57,.82,1.);
       vec3 hue=mod(k,3.)<1.?gold:(mod(k,3.)<2.?pink:ice);
       if(hasConcertLook)hue=mix(primaryLight,accentLight,mod(k,2.));
+      if(haikouNight)hue=mix(vec3(1.,.79,.46),vec3(1.,.62,.76),step(.62,random(k+7.)));
       hue=mix(hue,vec3(1.,.94,.77),star<65.?.7:.14);
       float alpha=step(0.,t)*(1.-smoothstep(1.35,3.6,age))*(1.-trail*.87);
       if(t<1.05){alpha*=float(star<1.);hue=gold;}
@@ -349,7 +379,7 @@ window.createParkRenderer = async function (canvas, park) {
       gl_Position=project(p);
       gl_PointSize=clamp((.87-.40*trail)*pixels/max(.1,gl_Position.w),1.8,15.);
     }`,`in vec4 tint;out vec4 color;void main(){
-      float glow=1.-smoothstep(.08,.5,length(gl_PointCoord-.5));
+      float glow=haikouNight ? 1. : 1.-smoothstep(.08,.5,length(gl_PointCoord-.5));
       color=vec4(tint.rgb,tint.a*glow);
     }`);
 
@@ -358,25 +388,32 @@ window.createParkRenderer = async function (canvas, park) {
     if(kind!==currentCue || look!==currentLook){
       currentLook=look;
       currentCue=kind;
-      cueStart=time+1.+Math.random()*2.;
+      cueStart=kind==='haikou' ? time-2.6 : time+1.+Math.random()*2.;
       cueSeed=Math.random()*80.;
     }
     if(!kind || time<cueStart)return;
     const age=time-cueStart;
-    const ribbons=kind==='foil';
-    if(age>(ribbons?11.:7.8)){
+    if(age>(kind==='fireworks'?7.8:11.)){
       cueStart=time+3.+Math.random()*8.;
       cueSeed=Math.random()*80.;
       return;
     }
-    const effect=ribbons?foil:fireworks;
+    if(kind==='haikou'){
+      drawBurst(fireworks, false, age, height, use, true);
+      drawBurst(foil, true, age, height, use, true);
+    }else{
+      const ribbons=kind==='foil';
+      drawBurst(ribbons?foil:fireworks, ribbons, age, height, use, false);
+    }
+  }
+  function drawBurst(effect,ribbons,age,height,use,haikou){
     use(effect);
     gl.uniform1f(effect.u.elapsed,age);
     gl.uniform1f(effect.u.variation,cueSeed);
     gl.uniform1f(effect.u.pixels??null,height*.69);
     gl.blendFunc(gl.SRC_ALPHA,ribbons?gl.ONE_MINUS_SRC_ALPHA:gl.ONE);
-    if(ribbons)gl.drawArraysInstanced(gl.TRIANGLES,0,30,1250);
-    else gl.drawArraysInstanced(gl.POINTS,0,8,11*240);
+    if(ribbons)gl.drawArraysInstanced(gl.TRIANGLES,0,30,haikou ? 390 : 1250);
+    else gl.drawArraysInstanced(haikou ? gl.LINE_STRIP : gl.POINTS,0,8,(haikou ? 5 : 11)*240);
   }
 
   const beam=program(camera+`
@@ -421,6 +458,20 @@ window.createParkRenderer = async function (canvas, park) {
         if(prism){
           int bank=gl_InstanceID%4;
           tint=bank==0 ? primaryLight : bank==1 ? beamA : bank==2 ? accentLight : beamB;
+        }
+        if(haikouNight){
+          if(rig<.5){
+            // Alternating roof fixtures throw cyan and lilac diagonals across one another.
+            bool roof=abs(source.y+9.)<.01;
+            float side=mod(round(source.x/3.4)+10.,2.)<.5 ? -1. : 1.;
+            axis=normalize(vec3(side*.56+source.x*.008+.09*sin(clock*.32),-.16,1.));
+            tint=side<0. ? beamA : beamB;
+            reach=84.;spread=1.25;
+            intensity=roof ? .85 : 0.;
+          }else{
+            tint=mix(beamA,accentLight,.5+.5*cos(azimuth));
+            intensity=.055;
+          }
         }
         if(night<.5){
           bool enabled=(gl_InstanceID%8==0 && rig<.5);
@@ -528,10 +579,12 @@ window.createParkRenderer = async function (canvas, park) {
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
     const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw),sp=Math.sin(cam.pitch),cp=Math.cos(cam.pitch);
     const forward=[s*cp,c*cp,sp],right=[c,-s,0],up=[-s*sp,-c*sp,cp];
-    const lens=[1.38*height/width,1.38];
+    const focalLength=1.38*(cam.zoom??1);
+    const lens=[focalLength*height/width,focalLength];
     function use(p){
       const u=p.u;gl.useProgram(p.handle);gl.uniform3fv(u.eye??null,cam.pos);
       gl.uniform3fv(u.forwardDir,forward);gl.uniform3fv(u.upDir,up);gl.uniform3fv(u.rightDir,right);
+      gl.uniform1i(u.haikouNight??null,Number(look?.slot==='haikou' && night>.5));
       if(u.hasConcertLook){
         gl.uniform1i(u.hasConcertLook,Number(!!look));
         if(look){
@@ -569,7 +622,7 @@ window.createParkRenderer = async function (canvas, park) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     if(!coastal && (!look || night)){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
     gl.drawArrays(gl.POINTS,0,seeds.length/6);gl.bindVertexArray(null);}
-    if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? 'fireworks' : null),time,height,use,look);
+    if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? (look?.slot==='haikou' ? 'haikou' : 'fireworks') : null),time,height,use,look);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
   return {draw,blocked};
