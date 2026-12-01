@@ -72,3 +72,6 @@ dialog.concert-detail {
 .concert-detail .coastal-visit { background-image: url("../park/coastal-day.jpg"); }
 [data-theme="dark"] .concert-detail .coastal-visit[data-scene="concert"] { background-image: url("../park/coastal-night.jpg"); }
 .concert-detail .coastal-visit[data-scene="sunrise"] { background-image: url("../park/coastal-sunrise.jpg"); }
+
+.concert-detail[data-lighting-preview] .park-visit:not(.is-ready) { background-image: var(--day-preview); }
+[data-theme="dark"] .concert-detail[data-lighting-preview] .park-visit:not(.is-ready) { background-image: var(--night-preview); }

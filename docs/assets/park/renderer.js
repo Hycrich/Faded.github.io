@@ -12,9 +12,10 @@ window.createParkRenderer = async function (canvas, park) {
     : new Uint32Array(buffer.slice(indexStart,indexStart+indices*4));
 
   const concertColors = `
-    uniform vec3 primaryLight, accentLight;
+    uniform vec3 primaryLight, accentLight, beamA, beamB;
     uniform bool hasConcertLook;
     uniform float arrangement;
+    uniform bool prism;
   `;
   function program(vertex, fragment) {
     const shaders = [vertex, fragment].map((body, i) => {
@@ -143,13 +144,13 @@ window.createParkRenderer = async function (canvas, park) {
       panel+=vec3(.34,.21,.13)*pow(max(0.,cos(world.z*.42-wave*4.+clock*.35)),8.);
       if(hasConcertLook)panel=mix(primaryLight*.58,accentLight,.5+.5*wave);
       dark=mix(dark,panel,led);
-      day=mix(day,hasConcertLook ? mix(primaryLight,accentLight,.5+.5*wave)*.75 : albedo*.54,led);
+      day=mix(day,albedo*.54,led);
       if (${coastal ? 'true' : 'false'}) {
         float flame=.5+.5*sin(world.z*.48+3.*sin(world.x*.3-clock*.7)+clock);
         vec3 fire=mix(vec3(.96,.088,.016),vec3(1.,.87,.25),flame*flame);
         if(hasConcertLook)fire=mix(primaryLight*.76,accentLight,flame*flame);
-        dark=mix(albedo*vec3(.45,.34,.43)+vec3(.32,.105,.03)*exp(-length(world.xy)/70.),fire,led);
-        day=mix(day,hasConcertLook ? fire*.77 : vec3(.64,.25,.09)+vec3(.24,.19,.06)*flame,led);
+        dark=mix(albedo*vec3(.45,.34,.43)+(hasConcertLook ? primaryLight*.19 : vec3(.32,.105,.03))*exp(-length(world.xy)/70.),fire,led);
+        day=mix(day,vec3(.64,.25,.09)+vec3(.24,.19,.06)*flame,led);
         if(sunrise>.5){
           day=albedo*mix(vec3(1.55,1.03,.58),vec3(.73,.64,.79),shade)+vec3(.12,.055,.026);
           day=mix(day,vec3(1.,.76,.34)*(.83+.17*flame),led);
@@ -175,6 +176,14 @@ window.createParkRenderer = async function (canvas, park) {
           }
         }
       }
+      if(hasConcertLook){
+        // Unpowered panels receive daylight. Their faces have no animated or emissive color.
+        vec3 face=normalize(cross(dFdx(world),dFdy(world)));
+        float daylight=.54+.46*abs(dot(face,normalize(vec3(-.45,.36,.81))));
+        day=mix(day,vec3(.19,.20,.22)*daylight*(1.-.23*shade),led);
+        float distanceToStage=length(world.xy-vec2(0.,${coastal ? '0.' : '117.'}));
+        dark+=albedo*primaryLight*.63*exp(-distanceToStage/83.);
+      }
       if(globe){
         vec3 n=normalize(world-vec3(0.,55.,18.));
         vec3 rock=marsRock(n);
@@ -182,6 +191,7 @@ window.createParkRenderer = async function (canvas, park) {
         day=rock*(.40+.84*max(dot(n,sun),0.))*(1.-.27*shade);
         dark=rock*vec3(.98,.77,.68)*(.35+.91*max(dot(n,normalize(vec3(-.35,-.85,.45))),0.));
       }
+      if(globe && hasConcertLook)dark+=rockNoise(normalize(world-vec3(0.,55.,18.))*4.)*primaryLight*.29;
       vec3 haze=mix(vec3(.91,.81,.74),vec3(.135,.10,.175),night);
       float fog=1.-exp(-.0015*length(world-eye));
       if(sunrise>.5){haze=vec3(1.,.72,.46);fog=1.-exp(-.0035*length(world-eye));}
@@ -274,7 +284,7 @@ window.createParkRenderer = async function (canvas, park) {
       float drops=.65+.35*sin(birth*16.+2.*sin(angle*12.));
       float intensity=(.13+.54*threads)*wave*drops*(1.-smoothstep(.93,1.,sheet.y));
       vec3 tint=mix(vec3(.25,.78,1.),vec3(.76,.53,.99),.5+.5*sin(angle*2.+clock*.55));
-      color=vec4(tint,intensity);
+      color=vec4(hasConcertLook ? mix(beamA,beamB,.5+.5*sin(angle*2.+clock*.55)) : tint,intensity);
     }`);
   // Geometry is generated from stable per-particle seeds for the duration of each cue.
   const cueInputs = camera+`
@@ -407,7 +417,18 @@ window.createParkRenderer = async function (canvas, park) {
       }
       if(hasConcertLook){
         float band=.5+.5*cos(azimuth*(2.+arrangement)+source.x*.1+clock*(.35+.12*arrangement));
-        tint=mix(primaryLight,accentLight,band);
+        tint=rig>0. ? mix(primaryLight,accentLight,band) : mix(beamA,beamB,step(.5,band));
+        if(prism){
+          int bank=gl_InstanceID%4;
+          tint=bank==0 ? primaryLight : bank==1 ? beamA : bank==2 ? accentLight : beamB;
+        }
+        if(night<.5){
+          bool enabled=(gl_InstanceID%8==0 && rig<.5);
+          intensity=enabled ? .17 : 0.;
+          tint=vec3(1.,.97,.91);
+          axis=normalize(vec3(-source.x*.007,${coastal ? '.38' : '-.38'},-1.));
+          reach=max(4.,source.z-1.)/(-axis.z);spread=reach*.115;
+        }
       }
       vec3 u=normalize(cross(axis,vec3(0.,1.,0.))),v=cross(axis,u);
       vec3 p=source;fade=1.;
@@ -516,6 +537,8 @@ window.createParkRenderer = async function (canvas, park) {
         if(look){
           gl.uniform3fv(u.primaryLight??null,look.primary);
           gl.uniform3fv(u.accentLight??null,look.accent);
+          gl.uniform1i(u.prism??null,Number(look.slot===2 || look.slot===3));
+          gl.uniform3fv(u.beamA??null,look.beamA);gl.uniform3fv(u.beamB??null,look.beamB);
           gl.uniform1f(u.arrangement??null,look.arrangement==='paired'?1:look.arrangement==='sweep'?2:0);
         }
       }
@@ -531,7 +554,7 @@ window.createParkRenderer = async function (canvas, park) {
       gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
     }
     gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.depthMask(false);
-    if(night || coastal){
+    if(night || coastal || look){
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(beam);
       gl.bindVertexArray(fixtures);
       gl.uniform1i(beam.u.lenses,0);
@@ -541,12 +564,12 @@ window.createParkRenderer = async function (canvas, park) {
         gl.uniform1f(beam.u.pixels,height*.69);
         gl.drawArraysInstanced(gl.POINTS,0,1,lamps.length/5);
       }
-      gl.bindVertexArray(null);if(!coastal){use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
+      gl.bindVertexArray(null);if(!coastal && night){use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
     }
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    if(!coastal){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
+    if(!coastal && (!look || night)){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
     gl.drawArrays(gl.POINTS,0,seeds.length/6);gl.bindVertexArray(null);}
-    if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? 'fireworks' : look?.daytimeFoil ? 'foil' : null),time,height,use,look);
+    if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? 'fireworks' : null),time,height,use,look);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
   return {draw,blocked};

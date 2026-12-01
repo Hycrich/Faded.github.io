@@ -42,6 +42,7 @@
       return shell.dataset.theme === 'dark' ? 1 : 0;
     };
     function render(){renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook);}
+    park.addEventListener('concert-view-change',()=>{render();wake();});
     park.addEventListener('coastal-open',()=>{
       setCoastalView();
       Object.assign(cam,overview,{pos:[...overview.pos]});

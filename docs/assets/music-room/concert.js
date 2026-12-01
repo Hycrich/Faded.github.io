@@ -106,62 +106,29 @@
     ["2014.09.06", "北京五棵松体育馆"]
   ];
 
-  // Performance palettes and cue arrangements are keyed by concert date, independent of card order.
-  const looks = new Map([
-    ["2021.11.26", "e64642", "ffb454", "fan"],
-    ["2021.11.27", "df3049", "ff789e", "paired"],
-    ["2021.11.28", "ff6949", "f6d38f", "sweep"],
-    ["2021.12.03", "c82a56", "f38a59", "paired"],
-    ["2021.12.04", "f35632", "f5baca", "sweep"],
-    ["2021.12.05", "ff3739", "ffe2a0", "fan"],
-    ["2023.04.07", "ff9140", "f7d686", "fan"],
-    ["2023.04.08", "fca440", "94d9dc", "paired"],
-    ["2023.04.09", "ff7350", "ffd7ad", "sweep"],
-    ["2023.04.30", "b36afb", "ff514f", "paired"],
-    ["2023.05.01", "f84762", "9778ff", "sweep"],
-    ["2023.05.02", "e04a79", "ffd8f2", "fan"],
-    ["2023.05.27", "45bbbf", "a0cfff", "sweep"],
-    ["2023.05.28", "488de3", "9df2c9", "paired"],
-    ["2023.06.22", "ff9651", "f99db5", "paired"],
-    ["2023.06.23", "f8738e", "ffb14a", "fan"],
-    ["2023.06.24", "f89c56", "e0a5fa", "sweep"],
-    ["2024.05.01", "ffb12e", "d7edff", "fan"],
-    ["2024.05.02", "ffce42", "fae6b7", "sweep"],
-    ["2024.05.24", "679af2", "f3adcf", "sweep"],
-    ["2024.05.25", "997ce8", "99efff", "paired"],
-    ["2024.05.26", "3da6da", "ffd1ae", "fan"],
-    ["2024.10.04", "4c81c8", "e7e6ca", "paired"],
-    ["2024.10.05", "52a5b2", "ffbe72", "sweep"],
-    ["2024.10.06", "526cb7", "f6c1df", "fan"],
-    ["2025.05.02", "9f64ec", "ed95c3", "sweep"],
-    ["2025.05.03", "c65dbd", "8cdaf3", "paired"],
-    ["2025.05.04", "985aeb", "ffd981", "fan"],
-    ["2025.10.04", "e99439", "c9baff", "paired"],
-    ["2025.10.05", "aa72e4", "fbbf69", "sweep"],
-    ["2025.10.06", "e45660", "fbc362", "fan"],
-    ["2025.11.28", "f2494a", "fbb56d", "paired"],
-    ["2025.11.29", "ee6c50", "d6aaff", "sweep"],
-    ["2025.11.30", "e7474f", "ffe7a3", "fan"],
-    ["2026.09.25", "fa8248", "b7aaff", "sweep"],
-    ["2026.09.26", "9069d2", "8ee7ff", "paired"],
-    ["2026.09.27", "ed5969", "f3ce85", "fan"],
-    ["2026.10.02", "e43144", "ffd77e", "fan"],
-    ["2026.10.03", "f87941", "f9aac0", "sweep"],
-    ["2026.10.05", "7d72e3", "a2dbff", "paired"],
-    ["2026.10.06", "cc577a", "ffd398", "fan"],
-    ["2026.10.24", "d86e58", "d5b2ed", "paired"],
-    ["2026.10.25", "f79945", "ffde92", "sweep"],
-    ["2026.11.07", "8287ef", "f7a8cf", "sweep"],
-    ["2026.11.08", "aa5ad9", "a3dfea", "paired"],
-    ["2026.11.14", "ef625e", "c0dcff", "fan"],
-    ["2026.11.15", "ff783e", "ffe3a1", "paired"],
-  ].map(([date, primary, accent, arrangement]) => {
-    const rgb = hex => hex.match(/../g).map(channel => parseInt(channel, 16) / 255);
-    return [date, { primary: rgb(primary), accent: rgb(accent), arrangement,
-      daytimeFoil: !date.startsWith("2024.05.0") }];
-  }));
+  // Each row follows one supplied photograph: stage wash, highlight, two beam colors.
+  const palettes = [
+    ["bc1807", "ffcf48", "ff6823", "fff2a3"], // Ember and molten gold
+    ["f24516", "ffc174", "ffe444", "dceeff"], // Flame, yellow spots and ice-white lasers
+    ["9b35e9", "fff192", "41f394", "47dafa"], // Rainbow fan
+    ["9656dc", "ffed9c", "f596e5", "9cf5f5"], // Pastel prism
+    ["b5060e", "ff582a", "ff2334", "ffb361"], // Saturated scarlet
+    ["8e26ca", "ff97ea", "d339d4", "c5ceff"], // Magenta and violet
+    ["a2a4af", "fff9ee", "effaff", "dedce4"], // Silver and cool white
+    ["1da98b", "caffd4", "55f1c2", "c6ffff"], // Mint and aqua
+    ["c57a12", "ffdc54", "ffaa1c", "e1f1ff"], // Amber and white fans
+    ["c09e70", "fffbe9", "fff4bf", "ffffff"], // Ivory overhead wash
+  ].map(row => row.map(hex => hex.match(/../g).map(channel => parseInt(channel,16)/255)));
+
+  function cardLighting(number) {
+    if(number === 58) return null;
+    const slot = (number < 58 ? number - 1 : number - 2) % palettes.length;
+    const [primary, accent, beamA, beamB] = palettes[slot];
+    return { primary, accent, beamA, beamB, slot, arrangement: ["fan","paired","sweep"][(number-1)%3] };
+  }
 
   const park = document.querySelector(".park-visit");
+  const previewBase = new URL("../park/previews/", document.currentScript.src);
   const homeCanvasLabel = park?.querySelector("canvas").getAttribute("aria-label");
   const dialog = document.createElement("dialog");
   dialog.className = "concert-detail";
@@ -194,9 +161,9 @@
       enter.hidden = false;
       coastalPark.querySelector(".park-hint").textContent = "正在载入海岸舞台…";
     }
-    const [date,venue] = concerts[number - 1];
+    const [,venue] = concerts[number - 1];
     coastalPark.setAttribute("aria-label", venue + "漫游");
-    coastalPark.concertLook = looks.get(date);
+    coastalPark.concertLook = cardLighting(number);
     coastalPark.dataset.scene = number === 58 ? "sunrise" : "concert";
     stage.append(coastalPark);
     coastalPark.dispatchEvent(new Event(firstVisit ? "coastal-visit" : "coastal-open", {bubbles:true}));
@@ -221,12 +188,21 @@
       placeholder = document.createElement("div");
       placeholder.style.height = park.offsetHeight + "px";
       park.before(placeholder);
-      park.concertLook = looks.get(concerts[number - 1][0]);
+      park.concertLook = cardLighting(number);
       stage.append(park);
     }
     dialog.showModal();
+    if (placeholder) park.dispatchEvent(new Event("concert-view-change"));
     const [date,venue] = concerts[number - 1];
     if (park && number > 13 && date >= "2021" && !/(体育场|足球场)$/.test(venue)) showCoastal(number);
+    const model = stage.querySelector(".park-visit");
+    dialog.toggleAttribute("data-lighting-preview", !!model?.concertLook);
+    if(model?.concertLook){
+      const prefix = model === park ? "park" : "coastal";
+      const still = slot => `url("${new URL(prefix+"-"+slot+".webp",previewBase)}")`;
+      dialog.style.setProperty("--day-preview",still("day"));
+      dialog.style.setProperty("--night-preview",still(model.concertLook.slot));
+    }
     stage.querySelector("canvas")?.setAttribute("aria-label", "场馆漫游，WASD 移动，左右方向键转头，上下方向键升降");
     if (!reducedMotion.matches) {
       animation = dialog.animate([{ transform: sourceTransform() }, { transform: "none" }],
@@ -251,6 +227,7 @@
       if (homeCanvasLabel) park.querySelector("canvas").setAttribute("aria-label",homeCanvasLabel);
       delete park.concertLook;
       placeholder.replaceWith(park);
+      park.dispatchEvent(new Event("concert-view-change"));
       placeholder = null;
     }
     coastalPark?.remove();
