@@ -21,7 +21,7 @@
 
 .blog-river__hint {
   color: var(--coral);
-  font: 10px/1.4 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 10px/1.4 var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif;
   letter-spacing: .16em;
   margin: 44px auto 0;
   max-width: 1080px;
@@ -160,7 +160,7 @@
 .blog-dock-line {
   bottom: 134px;
   color: rgba(114, 97, 73, .65);
-  font: 9px "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 9px var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif;
   left: 50%;
   letter-spacing: .16em;
   position: absolute;
@@ -287,7 +287,7 @@
 .blog-card__card-label {
   color: rgba(74, 40, 66, .65);
   display: block;
-  font: 10px "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 10px var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif;
   letter-spacing: .12em;
   position: relative;
   z-index: 2;
@@ -295,7 +295,7 @@
 
 .blog-card strong {
   display: block;
-  font: 700 clamp(23px, 2.2vw, 32px)/1.08 "Noto Serif SC", serif;
+  font: 700 clamp(23px, 2.2vw, 32px)/1.08 var(--font-serif);
   letter-spacing: -.06em;
   margin-top: 28px;
   position: relative;
@@ -304,7 +304,7 @@
 
 .blog-card small {
   display: block;
-  font: 13px/1.7 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 13px/1.7 var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif;
   margin-top: 13px;
   opacity: .72;
   position: relative;
@@ -313,7 +313,7 @@
 
 .blog-card em {
   bottom: 24px;
-  font: 10px "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 10px var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif;
   letter-spacing: .1em;
   position: absolute;
   right: 28px;
@@ -340,14 +340,14 @@
 .blog-reader__close { align-items: center; background: transparent; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); cursor: pointer; display: flex; font-size: 20px; height: 38px; justify-content: center; position: absolute; right: 25px; top: 24px; transition: background .25s ease, transform .25s ease; width: 38px; z-index: 3; }
 .blog-reader__close:hover { background: var(--coral); color: #fff8ef; transform: rotate(90deg); }
 .blog-reader__content { margin: auto; max-width: 860px; padding: 72px 72px 80px; width: 100%; }
-.blog-reader__content > small { color: var(--coral); font: 10px "Noto Sans SC", "Microsoft YaHei", sans-serif; letter-spacing: .14em; }
-.blog-reader__content h2 { font: 700 clamp(38px, 6vw, 76px)/1.02 "Noto Serif SC", serif; letter-spacing: -.08em; margin: 28px 0 20px; max-width: 750px; }
+.blog-reader__content > small { color: var(--coral); font: 10px var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif; letter-spacing: .14em; }
+.blog-reader__content h2 { font: 700 clamp(38px, 6vw, 76px)/1.02 var(--font-serif); letter-spacing: -.08em; margin: 28px 0 20px; max-width: 750px; }
 .blog-reader__content h2 em { color: var(--coral); font-style: normal; }
-.blog-reader__content .reader-meta { border-bottom: 1px solid var(--line); color: var(--muted); display: flex; font: 11px "Noto Sans SC", "Microsoft YaHei", sans-serif; gap: 30px; padding-bottom: 25px; }
+.blog-reader__content .reader-meta { border-bottom: 1px solid var(--line); color: var(--muted); display: flex; font: 11px var(--font-latin), "Noto Sans SC", "Microsoft YaHei", sans-serif; gap: 30px; padding-bottom: 25px; }
 .blog-reader__content .reader-image { border-radius: 20px; display: block; margin: 36px 0; max-height: 320px; object-fit: cover; object-position: 50% 40%; width: 100%; }
 .blog-reader__content p { color: var(--muted); font-size: 16px; line-height: 2; margin: 30px 0 0; max-width: 680px; }
 .blog-reader__content p:first-of-type { color: var(--ink); font-size: 20px; line-height: 1.8; }
-.blog-reader__content blockquote { border-left: 4px solid var(--coral); color: var(--ink); font: 700 25px/1.5 "Noto Serif SC", serif; margin: 42px 0 0; padding-left: 24px; }
+.blog-reader__content blockquote { border-left: 4px solid var(--coral); color: var(--ink); font: 700 25px/1.5 var(--font-serif); margin: 42px 0 0; padding-left: 24px; }
 .blog-reader__content blockquote p:first-of-type { color: inherit; font: inherit; margin: 0; }
 
 body.blog-reader-open .archive-sidebar,

@@ -4,8 +4,6 @@ section: "tutorials"
 layout: "article"
 title: "这个个人网站是怎么搭起来的"
 banner: "FADED / TUTORIALS / READING"
-prompt: "READING MODE"
-prompt_symbol: "↗"
 footer: "TUTORIALS / KEEP BUILDING"
 signoff: "Read slowly. Keep the useful parts."
 collection: "tutorials"
@@ -20,7 +18,7 @@ updated: "2026.08"
 minutes: 8
 ---
 
-这篇记录不是一份从零复制的教程，而是一次把学习、项目和生活放进同一座房间的尝试。页面要能展示东西，也要能留下下一次继续阅读的线索。
+想法源于看到了很多大佬做的资源网站的样例，颇受感发。但是我又是一个比较喜欢艺术的人，所以不太喜欢朴实的学习资料整理网站，所以我就把我最爱的火星也融入进去了。具体的技术栈是：Markdown 写内容，Jinja 组装页面元素，MkDocs 自动构建。
 {: .article-lead }
 
 ## Chapter 01 / 先建立共同语言 {#language}
@@ -50,4 +48,3 @@ minutes: 8
 
 一个个人网站不需要一次完成。它更像一册会继续增厚的手账：课程是章节，项目是练习，修改记录则是页边留下的批注。
 
-**关键词：** 信息架构、HTML、CSS、Markdown、可持续更新

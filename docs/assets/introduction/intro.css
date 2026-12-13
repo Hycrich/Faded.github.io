@@ -17,7 +17,7 @@
 }
 .archive-intro h1 {
   color: var(--intro-ink);
-  font: 500 clamp(34px, 4.5vw, 65px)/1.35 "Noto Serif SC", "Songti SC", SimSun, serif;
+  font: 500 clamp(34px, 4.5vw, 65px)/1.35 var(--font-latin), "Noto Serif SC", "Songti SC", SimSun, serif;
   letter-spacing: .015em;
   margin: 0;
 }
@@ -33,7 +33,7 @@
 }
 .archive-intro .intro-verse em {
   display: inline-block; margin-right: .05em; color: var(--intro-accent);
-  font: normal 1.17em/1.1 KaiTi, STKaiti, FangSong, serif;
+  font: normal 1.17em/1.1 var(--font-latin), KaiTi, STKaiti, FangSong, serif;
   transform: rotate(-4deg); transform-origin: right bottom;
 }
 .archive-intro .intro-stop { font-size: .69em; color: var(--intro-accent); }

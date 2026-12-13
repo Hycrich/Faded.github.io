@@ -4,8 +4,6 @@ section: "tutorials"
 layout: "article"
 title: "从一张草图到可以访问的页面"
 banner: "FADED / TUTORIALS / READING"
-prompt: "READING MODE"
-prompt_symbol: "↗"
 footer: "TUTORIALS / KEEP BUILDING"
 signoff: "Read slowly. Keep the useful parts."
 collection: "tutorials"
@@ -54,4 +52,3 @@ minutes: 6
 !!! note "留下空白"
     空白不是没有内容，而是给下一段内容预留位置。它让页面看起来像一册还在继续书写的档案。
 
-**关键词：** 阅读路径、层级、留白、入口设计

@@ -17,6 +17,7 @@
   {% if page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url | e }}">{% endif %}
   <title>{{ page.title | e }}{% if "Faded" not in page.title %} — Faded{% endif %}</title>
   <link rel="icon" type="image/png" href="{{ 'assets/site-icon.png' | url }}">
+  <link rel="stylesheet" href="{{ 'assets/fonts/fonts.css' | url }}">
   <link rel="stylesheet" href="{{ 'assets/ui/styles.css' | url }}">
   {% for asset in component_styles %}
     <link rel="stylesheet" href="{{ asset | url }}">

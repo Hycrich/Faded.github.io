@@ -4,8 +4,6 @@ section: "tutorials"
 layout: "article"
 title: "我的网页设计与开发工作流"
 banner: "FADED / TUTORIALS / READING"
-prompt: "READING MODE"
-prompt_symbol: "↗"
 footer: "TUTORIALS / KEEP BUILDING"
 signoff: "Read slowly. Keep the useful parts."
 collection: "tutorials"
@@ -55,4 +53,3 @@ minutes: 7
 !!! note "给未来自己的提示"
     好的工作流不是让每一步都完美，而是让下一步总有清楚的起点。
 
-**关键词：** 记录、结构、交互、响应式、迭代

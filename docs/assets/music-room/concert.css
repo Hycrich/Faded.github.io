@@ -31,7 +31,7 @@ dialog.concert-detail {
   pointer-events: none;
 }
 .concert-detail .concert-detail__banner h2 {
-  font: 600 clamp(19px, 2.5vw, 36px)/1.2 "Noto Serif SC", serif;
+  font: 600 clamp(19px, 2.5vw, 36px)/1.2 var(--font-serif);
   color: inherit;
   margin: 0;
   text-align: center;
@@ -48,7 +48,7 @@ dialog.concert-detail {
   border: 1px solid rgba(255,248,240,.65);
   background: rgba(54,30,50,.45);
   color: inherit;
-  font: 300 30px/1 system-ui, sans-serif;
+  font: 300 30px/1 var(--font-latin), system-ui, sans-serif;
   cursor: pointer;
   pointer-events: auto;
 }
