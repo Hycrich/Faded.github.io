@@ -1,0 +1,22 @@
+{% if collections.blog | length > 4 %}
+  <div class="log-list log-list--large">
+    {% for entry in collections.blog[4:] %}
+      <a class="log-item" href="{{ entry.url | url }}" data-blog-card data-reader-label="{{ entry.meta.label | e }}" data-reader-meta="{{ entry.meta.article_meta | e }}">
+        <span>{{ "%02d" | format(loop.index + 4) }}</span>
+        <div><p>{{ entry.meta.label | e }}</p><h2>{{ entry.title | e }}</h2><span>{{ entry.meta.summary | e }}</span></div><b>↗</b>
+      </a>
+    {% endfor %}
+  </div>
+{% endif %}
+<div class="blog-reader" data-blog-reader aria-hidden="true">
+  <div class="blog-reader__scrim" data-reader-close></div>
+  <article class="blog-reader__panel" role="dialog" aria-modal="true" aria-labelledby="blog-reader-title">
+    <button class="blog-reader__close" type="button" data-reader-close aria-label="关闭文章">×</button>
+    <div class="blog-reader__content">
+      <small data-reader-label></small>
+      <h2 id="blog-reader-title"></h2>
+      <div class="reader-meta"><span data-reader-meta></span><span>FADED / BLOG</span></div>
+      <div data-reader-body></div>
+    </div>
+  </article>
+</div>

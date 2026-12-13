@@ -9,7 +9,7 @@ About 弹窗提供两种可切换的公开留言方式，默认显示昵称留�
 1. 按 Waline 官方教程部署服务端及数据库：https://waline.js.org/guide/get-started/
 2. 在服务端不要设置 `LOGIN=force`。如设置 `SECURE_DOMAINS`，包含正式网站域名和留言服务域名；需要本地联调时加入对应本地来源。
 3. 访问服务端 `/ui/register` 注册管理员。
-4. 将服务端公开 HTTPS 地址填入根目录及 `site/` 下的 `comments-config.js` 的 `serverURL`。
+4. 将服务端公开 HTTPS 地址填入 `docs/assets/ui/comments-config.js` 的 `serverURL`。
 5. 部署更新后的页面、about.js、about.css、comments-config.js，并在两个浏览器分别发布和读取留言验证公共存储。
 
 客户端已设置 `meta: ['nick']`、`requiredMeta: ['nick']`、`login: 'disable'`，只需要昵称，不要求邮箱或账号。所有环境使用固定 `/guestbook` 标识关联留言。

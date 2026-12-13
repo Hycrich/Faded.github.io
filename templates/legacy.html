@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Faded</title>
+  {% if not parameter %}<noscript><meta http-equiv="refresh" content="0; url={{ fallback | e }}"></noscript>{% endif %}
+</head>
+<body>
+  {% if routes %}
+    <p>页面已迁移。<a id="legacy-target" href="{{ fallback | e }}">继续阅读</a></p>
+    <script>
+      const routes = {{ routes | tojson }};
+      const params = new URLSearchParams(location.search);
+      const parameter = {{ parameter | tojson }};
+      const requested = params.get(parameter) || "";
+      const key = parameter === "course"
+        ? requested + (params.get("chapter") === "02" ? ":02" : ":01")
+        : requested;
+      const target = Object.hasOwn(routes, key) ? routes[key] : {{ fallback | tojson }};
+      location.replace(target + location.hash);
+    </script>
+  {% endif %}
+</body>
+</html>

@@ -1,0 +1,15 @@
+<section class="routes page-section reveal" id="routes">
+  <div class="section-heading">
+    <div><p class="eyebrow">{{ page.meta.routes_label | e }}</p><h2>{{ page.meta.routes_title | e }}</h2></div>
+    <p>{{ page.meta.routes_summary | e | replace("\n", "<br>" | safe) }}</p>
+  </div>
+  <div class="route-grid">
+    {% set variants = ["one", "two", "three", "four", "five"] %}
+    {% for route in page.meta.routes %}
+      <a class="route-card route-card--{{ variants[loop.index0 % 5] }}" href="{{ sections[route.section][1] | url }}">
+        <span class="route-number">{{ "%02d" | format(loop.index) }}</span><span class="route-symbol">{{ route.symbol | e }}</span>
+        <h3>{{ route.title | e }}</h3><p>{{ route.summary | e }}</p><span class="route-link">{{ route.action | e }}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>

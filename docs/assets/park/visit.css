@@ -47,6 +47,8 @@ body.is-home .md-content__inner::before { display: none; }
 .park-visit .park-hint:empty,
 .park-visit.is-walking :is(.park-title,.park-enter,.park-hint),
 .park-visit[data-input="mouse"] .park-actions { display: none; }
+.park-visit[data-input="keyboard"] .park-hint { display: block; }
+.park-visit[data-input="keyboard"] canvas { cursor: default; }
 .park-guide { display: none; }
 .park-visit[data-input="mouse"] .park-guide {
   position: absolute; z-index: 1; bottom: max(18px,env(safe-area-inset-bottom));

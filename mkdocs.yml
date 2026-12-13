@@ -11,6 +11,7 @@ repo_name: Hycrich/Faded.github.io
 
 theme:
   name: material
+  custom_dir: templates
   language: zh
   favicon: assets/images/favicon.svg
   features:
@@ -38,48 +39,26 @@ markdown_extensions:
   - admonition
   - attr_list
   - md_in_html
+  - tables
   - pymdownx.details
   - pymdownx.highlight
   - pymdownx.superfences
 
 nav:
   - Home: index.md
-  - Tutorials:
-      - Overview: tutorials.md
-      - Build log: Tutorials/Website_Build.md
-      - Sketch to page: Tutorials/Idea_to_Page.md
-      - Working notes: Tutorials/Workflow.md
-  - Notes:
-      - Computer System I: Notes/Computer_System_I.md
-      - Computer System II: Notes/Computer_System_II.md
-      - FDS: Notes/FDS.md
-      - ADS:
-          - Lecture: Notes/ADS/Lecture.md
-          - Homework: Notes/ADS/Homework.md
-      - Discreted Math: Notes/Discreted_Math.md
-      - General Physics I: Notes/General_Physics_I.md
-      - General Physics II: Notes/General_Physics_II.md
-      - Command Line: Notes/Command_Line.md
-  - Projects:
-      - IPaper: Projects/IPaper.md
-      - Literature: Projects/Literature.md
+  - Notes: Notes/index.md
+  - Tutorials: tutorials.md
+  - Projects: projects.md
   - Blog: blog.md
   - About: about.md
 
-extra_css:
-  - assets/music-room/concert.css
-  - assets/music-room/flowers.css
-  - stylesheets/extra.css
-  - assets/concert/film.css
-  - assets/park/visit.css
-  - assets/introduction/intro.css
+validation:
+  nav:
+    omitted_files: ignore
 
-extra_javascript:
-  - assets/music-room/concert.js
-  - assets/music-room/flowers.js
-  - javascripts/extra.js
-  - assets/concert/film.js
-  - assets/park/visit.js?v=coastal-v07
+watch:
+  - templates
+  - tools/pages_build.py
 
 extra:
   social:

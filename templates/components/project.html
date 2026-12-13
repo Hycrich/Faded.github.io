@@ -1,0 +1,23 @@
+<section class="project-page page-shell">
+  <div class="project-toolbar"><span>PROJECT {{ "%02d / %02d" | format(index + 1, items | length) }}</span><span>{{ meta.status | e }}</span></div>
+  <header class="project-heading"><p class="eyebrow">{{ meta.eyebrow | e }}</p><h1>{{ page.title | e }}</h1><p>{{ meta.summary | e }}</p></header>
+  <div class="project-showcase">
+    <div class="project-visual project-visual--{{ meta.legacy | e }}">
+      <div class="project-visual__header"><span>{{ meta.visual_label | e }}</span><i>{{ meta.visual_number | e }}</i></div>
+      {% if meta.legacy %}{% include "components/project-" ~ meta.legacy ~ ".html" ignore missing %}{% endif %}
+    </div>
+    <div class="project-info">
+      <div class="project-facts">
+        <div><span>ROLE</span><b>{{ meta.role | e }}</b></div>
+        <div><span>STATUS</span><b>{{ meta.status | e }}</b></div>
+        <div><span>PALETTE</span><b>{{ meta.palette | e }}</b></div>
+      </div>
+      <div class="project-note"><span>PROJECT NOTE</span><p>{{ meta.note | e }}</p></div>
+      <div class="project-links">
+        <a href="{{ section_url | url }}">返回项目目录 ↗</a>
+        {% if next_page %}<a href="{{ next_page.url | url }}"><span>NEXT PROJECT</span><b>{{ next_page.title | e }} →</b></a>{% endif %}
+      </div>
+    </div>
+  </div>
+  <section class="project-sections">{{ archive_content }}</section>
+</section>

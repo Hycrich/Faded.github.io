@@ -1,0 +1,5 @@
+<section class="music-room page-section reveal" id="music">
+<div class="music-room__head"><div><p class="eyebrow eyebrow--light">{{ page.meta.music_label }}</p><h2>{{ page.meta.music_title }}<span>。</span></h2></div><p>{{ page.meta.music_prompt | e | replace("\n", "<br>" | safe) }}</p></div>
+<div aria-label="音乐唱片墙" class="album-wall" id="albumWall"></div>
+<div aria-live="polite" class="music-status"><i></i><span id="musicStatus">还没有选择唱片</span></div><div aria-hidden="true" class="butterfly" id="butterfly"><span>꧁</span><b>butterfly</b></div>
+</section>

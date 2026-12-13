@@ -100,17 +100,25 @@
       moveCameraTo(overview);
       if(restoreFocus)enter.focus({preventScroll:true});
     }
+    function beginKeyboardWalk(){
+      beginWalk('keyboard');
+      message.textContent='WASD 移动 · ← → 转头 · ↑ ↓ 升降 · Esc 退出';
+    }
     function lockFailed(){
       if(!requestingLock)return;
       requestingLock=false;
-      message.textContent='浏览器未锁定鼠标，请再次点击「进入漫游」。';
+      beginKeyboardWalk();
     }
     function requestWalk(e){
       if(!renderer || walking || requestingLock)return;
       const touch=e.pointerType==='touch' || (!e.pointerType && coarse.matches);
       if (park.closest('.concert-detail')) {
-        beginWalk(touch ? 'panel-touch' : 'keyboard');
-        message.textContent=touch ? '使用方向按钮移动、转向和升降' : 'WASD 移动 · ← → 转头 · ↑ ↓ 升降';
+        if (touch) {
+          beginWalk('panel-touch');
+          message.textContent='使用方向按钮移动、转向和升降';
+        } else {
+          beginKeyboardWalk();
+        }
         return;
       }
       if(touch){beginWalk('touch');return;}

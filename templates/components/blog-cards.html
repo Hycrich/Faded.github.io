@@ -1,0 +1,15 @@
+<div class="blog-cards" data-blog-cards>
+  {% set shapes = ["one", "two", "three", "four"] %}
+  {% for entry in collections.blog[:4] %}
+    {% set item = entry.meta %}
+    <a class="blog-card blog-card--{{ 'media' if item.image else 'text' }} blog-card--{{ shapes[loop.index0] }}" href="{{ entry.url | url }}" data-blog-card data-reader-label="{{ entry.meta.label | e }}" data-reader-meta="{{ entry.meta.article_meta | e }}"
+       {% if item.image %}style="--card-color:{{ item.color | e }};--card-image:url('{{ item.image | url | e }}')"{% endif %}>
+      {% include "components/blog-orbit-" ~ loop.index ~ ".html" %}
+      {% if item.image %}<span class="blog-card__visual"></span><span class="blog-card__copy">{% endif %}
+      <span class="blog-card__date">{{ item.label | e }}</span>
+      <strong>{{ (item.heading or entry.title) | e }}{% if item.emphasis %}<br>{{ item.emphasis | e }}{% endif %}</strong>
+      <small>{{ item.summary | e }}</small><em>OPEN SIGNAL ↗</em>
+      {% if item.image %}</span>{% endif %}
+    </a>
+  {% endfor %}
+</div>

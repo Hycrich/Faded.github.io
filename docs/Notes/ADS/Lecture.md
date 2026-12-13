@@ -1,3 +1,29 @@
+---
+template: "archive.html"
+section: "notes"
+layout: "article"
+title: "Advanced Data Structures"
+banner: "FADED / NOTES / CHAPTER 01"
+prompt: "READING MODE"
+prompt_symbol: "↗"
+footer: "NOTES / CHAPTER 01"
+signoff: "Read slowly. Keep the useful parts."
+collection: "chapters"
+order: 4
+course: "ads"
+chapter: 1
+chapter_title: "Balanced search trees"
+label: "ADS"
+summary: "课堂、作业，以及还未写完的证明。"
+card_caption: "10 chapters · open chapter 01 ↗"
+updated: "2026.08"
+---
+
+这一章整理高级数据结构课程里的第一个问题，以及从直觉走向证明的过程。
+{: .article-lead }
+
+## Balanced search trees {#start}
+
 # AVL Tree & Splay Tree
 
 ## AVL Tree

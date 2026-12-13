@@ -1,0 +1,41 @@
+{% macro outline(items) %}
+  {% for heading in items %}
+    <a href="{{ heading.url | e }}">{{ heading.title | striptags }}</a>
+    {% if heading.children %}{{ outline(heading.children) }}{% endif %}
+  {% endfor %}
+{% endmacro %}
+<section class="article-page page-shell{% if section == 'tutorials' %} tutorial-page{% endif %}">
+  {% if meta.chapter or meta.collection == "tutorials" %}
+    <div class="article-toolbar"><span>{% if meta.chapter %}CHAPTER {{ "%02d" | format(meta.chapter) }}{% else %}ARTICLE {{ "%02d / %02d" | format(index + 1, items | length) }}{% endif %}</span></div>
+  {% endif %}
+  <header class="article-heading">
+    <p class="eyebrow">{{ (meta.eyebrow or meta.label or section_label | upper) | e }}{% if meta.chapter %} / CHAPTER {{ "%02d" | format(meta.chapter) }}{% endif %}</p>
+    <h1>{% if meta.emphasis %}{{ meta.heading | e }}<br><em>{{ meta.emphasis | e }}</em>{% else %}{{ page.title | e }}{% endif %}</h1>
+    {% if meta.summary and section != "blog" %}<p class="article-summary">{{ meta.summary | e }}</p>{% endif %}
+    {% if meta.label or meta.updated or meta.minutes %}
+      <div class="article-meta">
+        {% if meta.label %}<span>{{ meta.label | e }}</span>{% endif %}
+        {% if meta.updated %}<span>LAST UPDATED / {{ meta.updated | e }}</span>{% endif %}
+        {% if meta.minutes %}<span>READING TIME / {{ "%02d" | format(meta.minutes) }} MIN</span>{% endif %}
+      </div>
+    {% endif %}
+  </header>
+  <div class="article-layout">
+    <article class="article-body">
+      {% if meta.image %}<img src="{{ meta.image | url }}" alt="">{% endif %}
+      {{ archive_content }}
+    </article>
+    {% if page.toc.items %}
+      <aside class="article-outline"><span>ON THIS PAGE</span>{{ outline(page.toc.items) }}</aside>
+    {% endif %}
+  </div>
+  <nav class="article-pagination" aria-label="文章导航">
+    <a href="{{ section_url | url }}"><small>ARCHIVE</small><b>返回{{ section_label }}目录 ↗</b></a>
+    {% if next_page %}
+      <a href="{{ next_page.url | url }}">
+        <small>{{ "NEXT CHAPTER" if meta.chapter and next_page.meta.course == meta.course else "NEXT COURSE" if meta.chapter else "NEXT ARTICLE" }}</small>
+        <b>{{ (next_page.meta.chapter_title if meta.chapter and next_page.meta.course == meta.course else next_page.title) | e }} →</b>
+      </a>
+    {% endif %}
+  </nav>
+</section>

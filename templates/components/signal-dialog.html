@@ -1,0 +1,24 @@
+<dialog aria-describedby="signal-intro" aria-labelledby="signal-title" class="signal-dialog" id="signal-dialog">
+<header class="signal-dialog__header"><p class="signal-dialog__eyebrow">A NOTE BETWEEN US</p><h2 id="signal-title">留下你的信号。</h2><p class="signal-dialog__intro" id="signal-intro">一句问候、一个想法，或是最近喜欢的一首歌。<br/>很高兴在这里遇见你。</p><button aria-label="关闭留言框" autofocus="" class="signal-dialog__close" data-close-signal="" type="button">×</button></header>
+<div class="signal-dialog__body" data-signal-scroll="">
+<p class="signal-dialog__note">用一个昵称打声招呼，或用 GitHub 账号留下你的想法。</p>
+<div aria-label="选择留言方式" class="signal-tabs" role="tablist">
+<button aria-controls="signal-anonymous" aria-selected="true" data-signal-mode="anonymous" id="signal-tab-anonymous" role="tab" type="button">昵称留言<span>无需登录</span></button>
+<button aria-controls="signal-github" aria-selected="false" data-signal-mode="github" id="signal-tab-github" role="tab" tabindex="-1" type="button">GitHub 留言<span>使用账号</span></button>
+</div>
+<section aria-labelledby="signal-tab-anonymous" id="signal-anonymous" role="tabpanel">
+<p class="signal-service-status" data-anonymous-status="" id="signal-anonymous-status" role="status">昵称留言暂未开通，目前无法发布。</p>
+<form class="signal-compose" data-anonymous-preview="" onsubmit="return false">
+<label for="signal-nickname">昵称 <span>必填</span></label>
+<input autocomplete="nickname" id="signal-nickname" maxlength="40" name="nickname" placeholder="希望大家怎么称呼你？" required=""/>
+<label for="signal-message">留言</label>
+<textarea id="signal-message" maxlength="2000" name="message" placeholder="写下你想留下的话…" required="" rows="5"></textarea>
+<div class="signal-compose__footer"><small>留言将公开展示，无需提供邮箱。</small><button aria-describedby="signal-anonymous-status" disabled="" type="submit">发布留言</button></div>
+</form>
+<div data-anonymous-comments=""></div>
+</section>
+<section aria-labelledby="signal-tab-github" hidden="" id="signal-github" role="tabpanel"><div class="signal-dialog__loading" data-signal-status="" role="status">正在连接留言板…</div><div data-signal-comments=""></div></section>
+<p class="signal-dialog__note signal-board-note">两种方式的公开留言分别展示在各自的页签中。</p>
+</div>
+<div aria-hidden="true" class="signal-dialog__rail" hidden=""><i class="signal-dialog__thumb"></i></div>
+</dialog>

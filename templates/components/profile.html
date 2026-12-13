@@ -1,0 +1,10 @@
+<div class="about-card about-card--page">
+  <div>
+    <p class="eyebrow">{{ meta.profile_label | e }}</p>
+    {{ archive_content }}
+  </div>
+  <div class="about-mark"><span>F</span><small>STAY CURIOUS<br>KEEP MOVING</small></div>
+</div>
+{% if meta.contact_email %}
+  <div class="contact-strip"><span>{{ meta.contact_label | e }}</span><a href="mailto:{{ meta.contact_email | e }}">{{ meta.contact_email | e }} ↗</a></div>
+{% endif %}

@@ -1,0 +1,74 @@
+{% set meta = page.meta %}
+{% set section = meta.section %}
+{% set layout = meta.layout %}
+{% set section_label, section_url = sections[section] %}
+{% set items = collections.get(meta.collection, []) %}
+{% set index = items.index(page) if page in items else -1 %}
+{% set next_page = items[index + 1] if index >= 0 and index + 1 < items | length else none %}
+{% import "components/archive-nav.html" as navigation with context %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% if meta.description or meta.summary %}
+    <meta name="description" content="{{ (meta.description or meta.summary) | e }}">
+  {% endif %}
+  {% if page.canonical_url %}<link rel="canonical" href="{{ page.canonical_url | e }}">{% endif %}
+  <title>{{ page.title | e }}{% if "Faded" not in page.title %} — Faded{% endif %}</title>
+  <link rel="icon" type="image/png" href="{{ 'assets/site-icon.png' | url }}">
+  <link rel="stylesheet" href="{{ 'assets/ui/styles.css' | url }}">
+  {% for asset in component_styles %}
+    <link rel="stylesheet" href="{{ asset | url }}">
+  {% endfor %}
+</head>
+<body>
+  <div class="site-shell{% if layout == 'blog' %} blog-site{% endif %}" data-page="{{ section }}"{% if section == 'notes' and layout == 'overview' %} data-notes-view="overview"{% endif %}>
+    {{ navigation.sidebar() }}
+    <header class="top-strip">
+      <span>{{ (meta.banner or "FADED / " ~ section_label | upper) | e }}</span>
+      <span>{{ (meta.prompt or section_label | upper) | e }} <b>{{ (meta.prompt_symbol or "↗") | e }}</b></span>
+      <button class="theme-button" type="button" data-theme-toggle aria-label="切换深色模式">
+        {% if section == 'home' %}<span class="theme-bouquet" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="theme-face" aria-hidden="true">◐</span>{% else %}◐{% endif %}
+      </button>
+    </header>
+    <main class="site-main">
+      {% if layout == "home" %}
+        {{ archive_content }}
+      {% elif layout == "article" %}
+        {% include "components/article.html" %}
+      {% elif layout == "project" %}
+        {% include "components/project.html" %}
+      {% else %}
+        <section class="page-shell{% if layout == 'blog' %} blog-experience{% endif %}"{% if layout == 'blog' %} data-blog-experience{% endif %}>
+          <div class="page-heading{% if layout == 'blog' %} blog-heading{% endif %}">
+            {% if meta.eyebrow %}<p class="eyebrow">{{ meta.eyebrow | e }}</p>{% endif %}
+            <h1>{{ (meta.heading or page.title) | e }}{% if meta.emphasis %}<br><em>{{ meta.emphasis | e }}</em>{% endif %}</h1>
+            {% if meta.summary %}<p>{{ meta.summary | e }}</p>{% endif %}
+          </div>
+          {% if layout == "about" %}
+            {% include "components/profile.html" %}
+          {% else %}
+            {{ archive_content }}
+          {% endif %}
+          {% if meta.next_section %}
+            {% set label, link = sections[meta.next_section] %}
+            <div class="page-next{% if layout == 'blog' %} blog-next-stop{% endif %}"><a href="{{ link | url }}">下一站：{{ label }} ↗</a></div>
+          {% endif %}
+          {% if layout == "blog" %}
+            {% include "components/blog-reader.html" %}
+          {% endif %}
+        </section>
+      {% endif %}
+    </main>
+    <footer class="site-footer"><span>{{ (meta.footer or section_label | upper) | e }}</span><span>{{ (meta.signoff or "© FADED") | e }}</span></footer>
+  </div>
+  {% if "assets/ui/about.js" in component_scripts %}
+    {% include "components/signal-dialog.html" %}
+  {% endif %}
+  <script defer src="{{ 'assets/ui/script.js' | url }}"></script>
+  {% for asset in component_scripts %}
+    <script defer src="{{ asset | url }}"></script>
+  {% endfor %}
+</body>
+</html>

@@ -1,0 +1,40 @@
+{% macro sidebar() %}
+<aside class="archive-sidebar">
+  <a class="archive-brand" href="{{ sections.home[1] | url }}" aria-label="回到首页"><span class="archive-brand__mark">✦</span><span>Faded</span></a>
+  <div class="archive-side-note">PERSONAL<br>ARCHIVE / 2026</div>
+  <div class="archive-side-rule"></div>
+  <nav class="archive-nav" aria-label="主导航">
+    {% for key, (label, link) in sections.items() %}
+      <a class="archive-nav__link{% if key == section %} is-active{% endif %}" href="{{ link | url }}" data-page-link="{{ key }}"{% if key == section %} aria-current="{{ 'page' if page.url == link else 'true' }}"{% endif %}><span>{{ "%02d" | format(loop.index0) }}</span>{{ label }}</a>
+      {% if key == section and section == "notes" %}
+        {% set courses = collections.chapters | selectattr("meta.chapter", "equalto", 1) | list %}
+        <div class="archive-subnav">
+          <a class="archive-subnav__index" href="{{ link | url }}">All notes <span>{{ courses | length }} courses</span></a>
+          {% for course in courses %}
+            <div class="archive-subnav__course{% if meta.course == course.meta.course %} is-current{% endif %}">
+              <a href="{{ course.url | url }}">{{ course.title | e }}</a>
+              {% if meta.course == course.meta.course %}
+                {% for chapter in collections.chapters if chapter.meta.course == meta.course %}
+                  <a class="archive-subnav__chapter{% if page == chapter %} is-active{% endif %}" href="{{ chapter.url | url }}">Chapter {{ "%02d" | format(chapter.meta.chapter) }} / {{ chapter.meta.chapter_title | e }}</a>
+                {% endfor %}
+              {% elif layout == "overview" %}
+                <a class="archive-subnav__chapter" href="{{ course.url | url }}">Chapter 01</a>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% elif key == section and meta.collection == "tutorials" %}
+        <div class="archive-subnav archive-subnav--tutorials">
+          <a class="archive-subnav__index" href="{{ link | url }}">All tutorials <span>{{ items | length }} articles</span></a>
+          {% for item in items %}
+            <div class="archive-subnav__course{% if page == item %} is-current{% endif %}">
+              <a class="archive-subnav__tutorial-title" href="{{ item.url | url }}">{{ item.title | e }}</a>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <div class="archive-sidebar__footer"><span class="archive-status"><i></i> ONLINE / WRITING</span><span>© FADED</span></div>
+</aside>
+{% endmacro %}

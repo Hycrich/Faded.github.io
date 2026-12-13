@@ -1,30 +1,78 @@
 # Faded 个人网站
 
-首页、唱片墙和场馆漫游使用静态 HTML、CSS、JavaScript 和 WebGL。MkDocs 负责生成笔记和教程，并将前端一起打包。
+网站用 MkDocs 将 Markdown 构建成静态网页。正文、页面简介和卡片资料在 `docs/`，共用布局和可插入的组件在 `templates/`。
 
-| 位置 | 编辑内容 |
+| 想修改 | 编辑位置 |
 | --- | --- |
-| 根目录的 HTML | 首页、关于、博客、笔记与项目入口 |
-| `assets/ui/` | 公共样式、页面交互与留言板客户端配置 |
-| `docs/assets/` | 演出视频、漫游模型、渲染器和唱片详情 |
-| `docs/` | Markdown 内容及 MkDocs 主题扩展 |
-| `tools/` | 网站打包钩子和场馆模型导出脚本 |
-| `services/waline/` | 可选留言服务的独立部署配置 |
-| `.pages-build/` | 本次构建生成的完整网站 |
-| `site/` | 以前的构建快照，当前发布流程直接读取源码 |
+| 首页文案、入口卡片、组件顺序 | `docs/index.md` |
+| 关于页和联系方式 | `docs/about.md` |
+| 笔记、教程和项目的入口页 | `docs/Notes/index.md`、`docs/tutorials.md`、`docs/projects.md` |
+| 笔记、教程、项目和博客文章 | `docs/Notes/`、`docs/Tutorials/`、`docs/Projects/`、`docs/Blog/` |
+| 页面布局、组件样式和交互 | `templates/`、`docs/assets/` |
 
-## 本地预览
+## 项目结构
 
-在项目根目录使用 Python 虚拟环境运行以下命令。
+```text
+.
+├── docs/
+│   ├── index.md                 首页文案、入口卡片和组件顺序
+│   ├── about.md                  关于页
+│   ├── blog.md                   博客入口
+│   ├── projects.md               项目入口
+│   ├── tutorials.md              教程入口
+│   ├── Notes/                    课程目录和笔记
+│   ├── Tutorials/                教程文章
+│   ├── Projects/                 项目详情
+│   ├── Blog/                     博客文章
+│   └── assets/
+│       ├── park/                  园区与海岸场馆的 3D 模型、WebGL 渲染和预览图
+│       ├── concert/               演出视频、封面和播放控件
+│       ├── music-room/            唱片墙、场馆弹窗和灯光配置
+│       ├── introduction/         首页图案和引言样式
+│       ├── images/               站点图标
+│       └── ui/                   全站样式、博客和留言交互
+├── templates/
+│   ├── archive.html              共用页面布局
+│   ├── components/              场馆、唱片墙和文章目录等组件模板
+│   └── legacy.html               旧地址跳转模板
+├── tools/
+│   ├── pages_build.py            注册组件、生成目录和旧地址跳转
+│   └── export_concert.py         场馆模型导出脚本
+├── services/waline/              可选的留言服务部署配置
+├── .github/workflows/deploy.yml   GitHub Pages 构建和发布
+├── mkdocs.yml                    站点构建配置
+├── requirements.txt              Python 依赖
+├── index.html                    本地预览入口
+└── .pages-build/                 MkDocs 生成的网页和资源
+```
+
+首页的 `<!-- component: park -->` 会使用 `templates/components/park.html`，场馆模型和渲染脚本位于 `docs/assets/park/`。更新首页文案或调整组件顺序时，编辑 `docs/index.md` 即可。
+
+## 写作
+
+每个页面顶端的 `---` 区块是 YAML，用来填写标题、摘要、顺序等信息。下面直接写 Markdown，可以使用标题、列表、图片、表格、代码块和引用。站内链接指向 Markdown 源文件，例如从教程文章链接到笔记时写 `[课程笔记](../Notes/Computer_System_I.md)`，构建会转换成网页地址。
+
+新增文章时，在对应目录复制一篇同类 Markdown 作为起点，填写 `title`、`summary`、`order` 等字段，并保留 `collection` 和 `layout`。教程、项目和博客的入口按 `order` 自动收录。笔记用相同的 `course` 字段归到同一门课，`chapter: 1` 的页面会出现在课程目录。新增页面可以省略用于旧链接的 `legacy` 字段。项目样式可沿用现有页面的 `color` 字段。
+
+在正文的独立一行放组件标记即可调整展示顺序。例如在首页增加演出视频：
+
+```md
+<!-- component: concert-film -->
+```
+
+首页现有标记包括 `park`、`concert-film`、`intro`、`music-room` 和 `routes`。关于页使用 `signal-button`。入口页使用 `course-shelf`、`tutorial-list`、`project-grid` 和 `blog-river`。组件的模板在 `templates/components/`，所需的样式和脚本会随页面一起加载。
+
+## 预览与发布
+
+在项目根目录的 Python 虚拟环境中运行：
 
 ```sh
 python -m pip install -r requirements.txt
-python -m mkdocs build
-python -m http.server 8000 --directory .pages-build
+python -m mkdocs serve
 ```
 
-打开 `http://localhost:8000/`。修改源码后重新运行构建。
+打开终端显示的预览地址。修改内容后，预览会自动重建。首页的场馆漫游需要浏览器支持 WebGL 2。浏览器限制鼠标锁定时，仍可使用键盘进入并操控场馆。
 
-## GitHub Pages
+运行 `python -m mkdocs build --strict` 后，产物进入 `.pages-build/`。仓库根目录的 `index.html` 会打开构建后的首页。
 
-在仓库 Settings → Pages → Build and deployment 中将 Source 设为 GitHub Actions。推送到 main 后，工作流构建并发布 `.pages-build/`。默认项目网址为 <https://hycrich.github.io/Faded.github.io/>。留言服务的部署步骤见 [COMMENTS_SETUP.md](COMMENTS_SETUP.md)。
+GitHub Pages 的发布来源设为 GitHub Actions 后，推送到 `main` 会触发构建和发布。留言服务配置见 [COMMENTS_SETUP.md](COMMENTS_SETUP.md)。

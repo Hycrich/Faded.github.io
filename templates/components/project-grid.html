@@ -1,0 +1,11 @@
+<div class="project-grid project-grid--large">
+  {% for entry in collections.projects %}
+    <a class="project-card project-card--{{ entry.meta.color | e }}" href="{{ entry.url | url }}">
+      <span>{{ entry.meta.label | e }}</span><h2>{{ entry.title | e }}</h2><p>{{ entry.meta.summary | e }}</p>
+      <div class="project-card__footer">
+        <span class="project-card__status">{{ entry.meta.status | lower | e }}</span>
+        <span class="project-card__progress" aria-label="进度 {{ entry.meta.progress | int }}%" style="--progress: {{ entry.meta.progress | int }}%"><i></i></span>
+      </div>
+    </a>
+  {% endfor %}
+</div>

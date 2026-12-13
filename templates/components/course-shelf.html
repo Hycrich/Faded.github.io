@@ -1,0 +1,10 @@
+<div class="course-shelf course-shelf--large">
+  {% for entry in collections.chapters if entry.meta.chapter == 1 %}
+    <a class="course-card course-card--link" href="{{ entry.url | url }}">
+      <span>{{ entry.meta.label | e }}</span>
+      <h2>{{ entry.title | e }}</h2>
+      <p>{{ entry.meta.summary | e }}</p>
+      <b>{{ entry.meta.card_caption | e }}</b>
+    </a>
+  {% endfor %}
+</div>

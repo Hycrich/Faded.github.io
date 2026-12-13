@@ -1,0 +1,9 @@
+<div class="log-list log-list--large">
+  {% for entry in collections.tutorials %}
+    <a class="log-item" href="{{ entry.url | url }}">
+      <span>{{ "%02d" | format(loop.index) }}</span>
+      <div><p>{{ entry.meta.card_label | e }}</p><h2>{{ entry.title | e }}</h2><span>{{ entry.meta.card_summary | e }}</span></div>
+      <b>↗</b>
+    </a>
+  {% endfor %}
+</div>
