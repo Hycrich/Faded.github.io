@@ -1,5 +1,5 @@
 /* The park uses Blender's Z-up coordinates throughout, in metres. */
-window.createParkRenderer = async function (canvas, park) {
+window.createParkRenderer = async function (canvas, park, formations = []) {
   const coastal = park.source.startsWith('paradise_1_0_');
   const gl = canvas.getContext('webgl2', {alpha: false, antialias: true, powerPreference: 'high-performance'});
   if (!gl) throw Error('WebGL2 unavailable');
@@ -16,6 +16,10 @@ window.createParkRenderer = async function (canvas, park) {
     uniform bool hasConcertLook;
     uniform float arrangement;
     uniform bool prism, haikouNight;
+    vec3 marsLight(float phase){
+      const vec3 ember=vec3(1.,.19,.065), gold=vec3(1.,.82,.43);
+      return mix(ember,gold,.5+.5*cos(phase));
+    }
   `;
   function program(vertex, fragment) {
     const shaders = [vertex, fragment].map((body, i) => {
@@ -82,7 +86,8 @@ window.createParkRenderer = async function (canvas, park) {
       day=mix(day,vec3(1.,.96,.91),smoothstep(.48,.77,wisps)*smoothstep(.008,.16,h)*.65);
       float sun=max(0.,dot(d,normalize(vec3(-.6,-.48,1.))));
       day+=vec3(.24,.17,.06)*pow(sun,16.)+vec3(.5)*smoothstep(.9996,.9999,sun);
-      vec3 dark=mix(vec3(.16,.11,.21),vec3(.018,.028,.086),smoothstep(-.03,.5,h));
+      vec3 dark=mix(${coastal ? 'vec3(.16,.11,.21),vec3(.018,.028,.086)' : 'vec3(.205,.080,.047),vec3(.023,.011,.016)'},smoothstep(-.03,.5,h));
+      if(${!coastal})dark+=vec3(.095,.032,.009)*pow(max(0.,dot(d,normalize(vec3(.24,.96,.06)))),10.);
       vec2 star=vec2(atan(d.y,d.x),asin(d.z))*340.;
       dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
       if(haikouNight)dark=mix(vec3(.105,.15,.235),vec3(.049,.075,.14),smoothstep(0.,.8,h));
@@ -119,6 +124,30 @@ window.createParkRenderer = async function (canvas, park) {
       return mix(basalt,ochre,smoothstep(.44,.61,crust))*(.87+.21*grain);
     }
     vec3 showColor(float phase){return mix(vec3(.40,.80,1.),mix(vec3(.91,.46,.79),vec3(1.,.76,.39),.5+.5*sin(phase*.69)),.5+.5*cos(phase));}
+    vec3 wingArt(vec2 p, bool rightWing){
+      // Use one set of coordinates across each bank of four LED faces.
+      vec2 uv=(p-vec2(rightWing ? 29.5 : -29.5,22.))/vec2(23.8,13.8);
+      float grain=noise(p*.9), wash=noise(p*.19);
+      vec2 q=uv-vec2(0.,.11+(rightWing ? uv.x*.14 : -uv.x*.10));
+      float angle=atan(q.y,q.x+1e-5);
+      float petal=1.-smoothstep(.06,.14,abs(length(q)-.64-.20*cos(angle*11.+wash)));
+      vec3 paper=mix(vec3(1.,.56,.39),vec3(1.,.85,.61),wash);
+      vec3 flowers=rightWing ? vec3(.90,.22,.16) : vec3(.99,.55,.074);
+      vec3 art=mix(paper,flowers,.80*petal);
+      float lid=abs(q.y)-.34*max(0.,1.-pow(abs(q.x)/.94,1.65));
+      float eyeMask=(1.-smoothstep(-.012,.018,lid))*(1.-smoothstep(.92,.96,abs(q.x)));
+      vec2 iris=q*vec2(1.6,1.)+vec2(rightWing ? -.05 : .05,0.);
+      float r=length(iris);
+      vec3 pigment=mix(vec3(.35,.047,.035),vec3(.94,.31,.06),.38+.42*sin(atan(iris.y,iris.x+1e-5)*35.+wash*12.));
+      pigment=mix(vec3(.09,.015,.018),pigment,smoothstep(.095,.125,r));
+      pigment=mix(pigment,vec3(1.,.94,.68),1.-smoothstep(.03,.067,length(iris-vec2(.065,.087))));
+      vec3 sclera=mix(pigment,vec3(1.,.82,.53),smoothstep(.27,.30,r));
+      art=mix(art,sclera,eyeMask);
+      float ink=(1.-smoothstep(.011,.039,abs(lid)+grain*.013))*(1.-smoothstep(.91,.97,abs(q.x)));
+      float brow=(1.-smoothstep(.018,.062,abs(q.y-.57+.30*q.x*q.x)))*(1.-smoothstep(.77,.95,abs(q.x)));
+      if(rightWing) art=mix(art,vec3(1.,.64,.18),.67*petal*smoothstep(.44,.75,wash)*smoothstep(.12,.38,abs(q.y)));
+      return mix(art,vec3(.21,.038,.044),max(ink,brow))*(.82+.18*grain);
+    }
     void main(){
       float shade=0.;
       if(all(greaterThan(shadowCoord.xy,vec2(0.))) && all(lessThan(shadowCoord.xy,vec2(1.)))){
@@ -134,18 +163,19 @@ window.createParkRenderer = async function (canvas, park) {
       float lawn=step(world.z,.38)*smoothstep(.01,.07,albedo.g-albedo.r);
       albedo*=1.+lawn*(.045*sin(world.y*1.13)+.018*sin(world.x*34.+world.y*31.));
       vec3 day=albedo*mix(vec3(1.04,1.01,.96),vec3(.65,.69,.79),shade);
-      vec3 dark=albedo*vec3(.27,.28,.44);
-      vec3 light=showColor(clock*.48+world.x*.055+sin(world.z*.21+clock*.38));
+      vec3 dark=albedo*${coastal ? 'vec3(.27,.28,.44)' : 'vec3(.39,.23,.19)'};
+      vec3 light=${coastal ? 'showColor' : 'marsLight'}(clock*.48+world.x*.055+sin(world.z*.21+clock*.38));
       float stage=exp(-length((world.xy-vec2(0.,117.))/vec2(88.,78.)));
       dark+=albedo*light*stage*(.35+.28*sin(world.x*.14+clock*.8));
       float rimDistance=abs(length(world.xy-vec2(0.,43.))-13.4);
-      dark+=vec3(.08,.32,.40)*exp(-rimDistance*.48)*exp(-abs(world.z-2.)*.35);
+      dark+=${coastal ? 'vec3(.08,.32,.40)' : 'vec3(.46,.19,.038)'}*exp(-rimDistance*.48)*exp(-abs(world.z-2.)*.35);
       float wave=sin(world.x*.095+world.z*.21+sin(world.z*.17-clock*.55)*2.+clock*.72);
       vec3 panel=mix(light*.43,light+.19,smoothstep(-.7,.8,wave));
       panel+=vec3(.34,.21,.13)*pow(max(0.,cos(world.z*.42-wave*4.+clock*.35)),8.);
       if(hasConcertLook)panel=mix(primaryLight*.58,accentLight,.5+.5*wave);
       dark=mix(dark,panel,led);
       day=mix(day,albedo*.54,led);
+      if(abs(material.a-128./255.)<.005)dark=wingArt(world.xz,world.x>0.);
       if (${coastal ? 'true' : 'false'}) {
         float flame=.5+.5*sin(world.z*.48+3.*sin(world.x*.3-clock*.7)+clock);
         vec3 fire=mix(vec3(.96,.088,.016),vec3(1.,.87,.25),flame*flame);
@@ -212,7 +242,7 @@ window.createParkRenderer = async function (canvas, park) {
         dark=mix(vec3(.72,.35,.24),vec3(1.,.73,.49),rockNoise(n*6.))
           *(.48+.57*max(dot(n,normalize(vec3(-.4,.72,.7))),0.));
       }
-      vec3 haze=mix(vec3(.91,.81,.74),vec3(.135,.10,.175),night);
+      vec3 haze=mix(vec3(.91,.81,.74),${coastal ? 'vec3(.135,.10,.175)' : 'vec3(.176,.073,.044)'},night);
       float fog=1.-exp(-.0015*length(world-eye));
       if(sunrise>.5){haze=vec3(1.,.72,.46);fog=1.-exp(-.0035*length(world-eye));}
       color=vec4(mix(mix(day,dark,night),haze,fog),1.);
@@ -227,6 +257,8 @@ window.createParkRenderer = async function (canvas, park) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.SHORT,false,10,0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,10,6);
   upload(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(buffer,indexStart,indices*4));
+  const dayBatches=park.batches.filter(batch=>batch[6]!==2);
+  const nightBatches=park.batches.filter(batch=>batch[6]!==1);
   const shadow = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,shadow);
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2048,2048);
@@ -237,8 +269,55 @@ window.createParkRenderer = async function (canvas, park) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
   gl.viewport(0,0,2048,2048); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(depth.handle); gl.drawElements(gl.TRIANGLES,indices,gl.UNSIGNED_INT,0);
+  gl.useProgram(depth.handle);
+  for(const [start,count] of dayBatches)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindVertexArray(null);
+
+  const drones = formations.length && program(camera+`
+    layout(location=0) in vec2 point;
+    layout(location=1) in vec3 rgb;
+    uniform float span, rise, pixels, intensity, clock;
+    out vec3 tint; out float brightness;
+    void main(){
+      vec3 position=vec3((point.x-.5)*span,205.,58.+(1.-point.y)*rise);
+      gl_Position=project(position);
+      gl_PointSize=clamp(.95*pixels/max(gl_Position.w,.2),2.7,12.);
+      tint=rgb;
+      brightness=intensity*(.93+.07*sin(clock*1.6+float(gl_VertexID)*2.39996));
+    }`, `in vec3 tint;in float brightness;out vec4 color;
+    void main(){
+      float r=2.*length(gl_PointCoord-.5);
+      float core=1.-smoothstep(.16,.59,r);
+      float halo=exp(-r*r*5.)*(1.-smoothstep(.75,1.,r));
+      if(r>=1.)discard;
+      color=vec4(mix(tint,vec3(1.),core*.18),brightness*(.98*core+.34*halo));
+    }`);
+  const droneFrames=formations.map(([,aspect,data])=>{
+    const samples=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vao);upload(gl.ARRAY_BUFFER,samples);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.UNSIGNED_BYTE,true,5,0);
+    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.UNSIGNED_BYTE,true,5,2);
+    const span=Math.min(157,86/aspect);
+    return {vao,count:samples.length/5,span,rise:span*aspect};
+  });
+  gl.bindVertexArray(null);
+
+  function drawDrones(time, animated, height, use){
+    const fadeIn=1.6, hold=4.5, fadeOut=1.6, darkPause=.35;
+    const duration=fadeIn+hold+fadeOut+darkPause;
+    const phase=time%duration;
+    const index=animated ? Math.floor(time/duration)%droneFrames.length : 0;
+    const {vao,count,span,rise}=droneFrames[index];
+    const t=animated ? Math.max(0,Math.min(1,phase/fadeIn,(fadeIn+hold+fadeOut-phase)/fadeOut)) : 1;
+    if(!t)return;
+    use(drones);
+    gl.uniform1f(drones.u.span,span);gl.uniform1f(drones.u.rise,rise);
+    gl.uniform1f(drones.u.pixels,height*.69);
+    gl.uniform1f(drones.u.intensity,t*t*(3-2*t));
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.bindVertexArray(vao);
+    gl.drawArrays(gl.POINTS,0,count);gl.bindVertexArray(null);
+  }
 
   // Live show cues are anchored to the eight actual nozzle mouths and six lighting towers.
   const particles=program(camera+`
@@ -251,17 +330,17 @@ window.createParkRenderer = async function (canvas, park) {
       if(kind==0){
         float age=fract(b+clock*.65),amp=.7+.3*sin(clock*.85+origin.x*.03);
         p+=vec3(cos(a)*age*.9,-age*(8.+amp*7.),(1.-age)*age*55.*amp+age*sin(a)*.8);
-        tint=vec4(mix(vec3(.69,.89,.95),vec3(.41,.72,1.),night),.58*(1.-age*.7));diameter=.14+age*.15;
+        tint=vec4(mix(vec3(.69,.89,.95),vec3(1.,.76,.43),night),.58*(1.-age*.7));diameter=.14+age*.15;
       }else if(kind==1){
         float age=mod(clock+b*1.35,11.)/5.8;
         p+=vec3(cos(a)*(age*17.)+sin(age*15.+a)*.8,-age*11.+sin(a)*age*9.,age*(1.-age)*60.+sin(a)*age*2.);
-        tint=vec4(palette(a),step(age,1.)*.95);diameter=.21;
+        tint=vec4(mix(palette(a),marsLight(a),night),step(age,1.)*.95);diameter=.21;
       }else{
         float cycle=floor((clock+origin.x*.12)/5.6),age=mod(clock+origin.x*.12,5.6)/3.2;
         float tail=float(gl_VertexID%5)/4.;age-=tail*.074;
         float z=2.*b-1.,rad=sqrt(max(0.,1.-z*z));
         p+=vec3(sin(cycle*2.)*8.,0.,cos(cycle)*5.)+vec3(rad*cos(a),rad*sin(a),z)*age*(41.-age*14.)-vec3(0.,0.,age*age*13.);
-        tint=vec4(mix(palette(cycle+origin.x*.07),vec3(1.,.88,.65),.32),night*step(0.,age)*(1.-tail*.72)*(1.-smoothstep(.57,1.,age)));diameter=.68-tail*.26;
+        tint=vec4(mix(marsLight(cycle+origin.x*.07),vec3(1.,.88,.65),.32),night*step(0.,age)*(1.-tail*.72)*(1.-smoothstep(.57,1.,age)));diameter=.68-tail*.26;
       }
       if(hasConcertLook && kind!=0)tint.rgb=mix(primaryLight,accentLight,.5+.5*cos(a+clock*.32));
       gl_Position=project(p);gl_PointSize=clamp(diameter*pixels/max(gl_Position.w,.2),1.,15.);
@@ -303,7 +382,7 @@ window.createParkRenderer = async function (canvas, park) {
       threads=mix(threads,.5,smoothstep(.15,.8,fwidth(stream)));
       float drops=.65+.35*sin(birth*16.+2.*sin(angle*12.));
       float intensity=(.13+.54*threads)*wave*drops*(1.-smoothstep(.93,1.,sheet.y));
-      vec3 tint=mix(vec3(.25,.78,1.),vec3(.76,.53,.99),.5+.5*sin(angle*2.+clock*.55));
+      vec3 tint=mix(vec3(.96,.23,.085),vec3(1.,.83,.47),.5+.5*sin(angle*2.+clock*.55));
       color=vec4(hasConcertLook ? mix(beamA,beamB,.5+.5*sin(angle*2.+clock*.55)) : tint,intensity);
     }`);
   // Geometry is generated from stable per-particle seeds for the duration of each cue.
@@ -428,7 +507,7 @@ window.createParkRenderer = async function (canvas, park) {
       float pan=azimuth+.35*sin(clock*.48+phase);
       float tilt=.72+.34*sin(clock*.39+phase+azimuth);
       vec3 axis=normalize(vec3(vec2(cos(pan),sin(pan))*tilt,1.));
-      tint=mix(vec3(.42,.76,1.),vec3(.97,.46,.75),.5+.5*cos(clock*.43+phase+azimuth));
+      tint=marsLight(clock*.43+phase+azimuth);
       tint=mix(tint,vec3(1.,.75,.36),.42*max(0.,sin(phase+clock*.36)));
       float reach=59., spread=2.6;
       if(${coastal ? 'true' : 'false'}){
@@ -497,7 +576,7 @@ window.createParkRenderer = async function (canvas, park) {
         color=vec4(mix(tint,vec3(1.),.55),fade*(1.-smoothstep(.22,.5,radius)));
         return;
       }
-      color=vec4(tint,${coastal ? '.92' : '.38'}*fade*fade);}`);
+      color=vec4(tint,${coastal ? '.92' : '.29'}*fade*fade);}`);
   const lamps=[];
   for(const [x,y] of park.towers){
     for(let i=0;i<8;i++){
@@ -523,13 +602,13 @@ window.createParkRenderer = async function (canvas, park) {
   gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,20,16);gl.vertexAttribDivisor(2,1);
   gl.bindVertexArray(null);
   // Cache nearby mesh faces for each four-metre block the player visits.
-  let cellX, cellY, cellZ, nearby;
+  let cellX, cellY, cellZ, collisionBatches, nearby;
   const radius=.33, belowEye=1.57, aboveEye=.03;
-  function nearbyFaces(x,y,z){
+  function nearbyFaces(x,y,z,batches){
     const bx=Math.floor(x/4)*4, by=Math.floor(y/4)*4, bz=Math.floor(z/4)*4;
-    if(bx===cellX && by===cellY && bz===cellZ)return nearby;
-    cellX=bx;cellY=by;cellZ=bz;nearby=[];
-    for(const [start,count,cx,cy,cz,r] of park.batches){
+    if(bx===cellX && by===cellY && bz===cellZ && batches===collisionBatches)return nearby;
+    cellX=bx;cellY=by;cellZ=bz;collisionBatches=batches;nearby=[];
+    for(const [start,count,cx,cy,cz,r] of batches){
       if(Math.abs(cx-bx-2)>r+3 || Math.abs(cy-by-2)>r+3 || Math.abs(cz-bz-2)>r+4)continue;
       for(let i=start;i<start+count;i+=3){
         const a=corners[i]*5,b=corners[i+1]*5,c=corners[i+2]*5;
@@ -559,11 +638,11 @@ window.createParkRenderer = async function (canvas, park) {
     }
     return result;
   }
-  function blocked(x,y,z=1.95){
+  function blocked(x,y,z=1.95,night=false){
     if(coastal && (x < -122 || x > 122 || y < -76 || y > 224))return true;
     if(x-radius < -352 || x+radius > 492 || y-radius < -392 || y+radius > 352)return true;
     const left=x-radius,right=x+radius,back=y-radius,front=y+radius,feet=z-belowEye,head=z+aboveEye;
-    for(const f of nearbyFaces(x,y,z)){
+    for(const f of nearbyFaces(x,y,z,night ? nightBatches : dayBatches)){
       if(f.maxX<left||f.minX>right||f.maxY<back||f.minY>front||f.maxZ<feet||f.minZ>head)continue;
       let p=clipFace(f.points,0,left,1);
       p=clipFace(p,0,right,-1);
@@ -573,7 +652,7 @@ window.createParkRenderer = async function (canvas, park) {
     }
     return false;
   }
-  function draw(cam,night,time,sunrise=false,animated=true,look=null) {
+  function draw(cam,night,time,sunrise=false,animated=true,look=null,droneTime=0) {
     const scale=Math.min(devicePixelRatio,1.4,1500/canvas.clientWidth);
     const width=Math.max(1,Math.round(canvas.clientWidth*scale)),height=Math.max(1,Math.round(canvas.clientHeight*scale));
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -600,13 +679,14 @@ window.createParkRenderer = async function (canvas, park) {
     gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
     use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
     use(surface);gl.bindTexture(gl.TEXTURE_2D,shadow);gl.bindVertexArray(mesh);
-    for(const [start,count,x,y,z,r] of park.batches){
+    for(const [start,count,x,y,z,r] of night ? nightBatches : dayBatches){
       const dx=x-cam.pos[0],dy=y-cam.pos[1],dz=z-cam.pos[2];
       const distance=dx*forward[0]+dy*forward[1]+dz*sp;
       if(distance < -r || Math.abs(dx*c-dy*s)*lens[0]>distance+r*Math.hypot(1,lens[0]))continue;
       gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
     }
     gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.depthMask(false);
+    if(night && drones)drawDrones(droneTime,animated,height,use);
     if(night || coastal || look){
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(beam);
       gl.bindVertexArray(fixtures);

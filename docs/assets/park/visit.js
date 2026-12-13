@@ -26,6 +26,7 @@
     const spawn = coastal ? [17, 48, 3.6] : [-36,72,4.3];
     const groundEyeHeight = 1.95;
     const overview = coastal ? {} : {pos:[-64,12,27], yaw:.47, pitch:-.08};
+    const nightOverview = {pos:[-43,19,54], yaw:.30, pitch:.07};
     function setCoastalView(){
       Object.assign(overview,{zoom:1},park.dataset.scene === 'sunrise'
         ? {pos:[42,100,29],yaw:-2.78,pitch:-.17}
@@ -36,14 +37,25 @@
     if(coastal)setCoastalView();
     const cam = {...overview,pos:[...overview.pos]};
     let cameraTransition=null, requestingLock=false;
-    let renderer, walking=false, visible=false, frame=0, last=0, time=2;
+    let renderer, walking=false, visible=false, frame=0, last=0, time=2, droneTime=0;
     let drag=null, dragX=0, dragY=0;
     const playing = () => visible && !document.hidden;
     const night = () => {
       if (park.dataset.scene === 'sunrise') return 0;
       return shell.dataset.theme === 'dark' ? 1 : 0;
     };
-    function render(){renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook);}
+    function mainOverview(){
+      if(coastal || !night())return overview;
+      const zoom=Math.max(.55,Math.min(1.16,canvas.clientWidth/canvas.clientHeight));
+      return {...nightOverview,zoom};
+    }
+    function render(){
+      if(!coastal && !walking && !cameraTransition){
+        const view=mainOverview();
+        Object.assign(cam,{...view,pos:[...view.pos],zoom:view.zoom??1});
+      }
+      renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook,droneTime);
+    }
     park.addEventListener('concert-view-change',()=>{render();wake();});
     park.addEventListener('coastal-open',()=>{
       setCoastalView();
@@ -97,7 +109,7 @@
       clearInput();
       park.classList.remove('is-walking');
       delete park.dataset.input;
-      moveCameraTo(overview);
+      moveCameraTo(mainOverview());
       if(restoreFocus)enter.focus({preventScroll:true});
     }
     function beginKeyboardWalk(){
@@ -140,12 +152,13 @@
       const dx=(Math.sin(cam.yaw)*fwd+Math.cos(cam.yaw)*side)*stride;
       const dy=(Math.cos(cam.yaw)*fwd-Math.sin(cam.yaw)*side)*stride;
       const steps=Math.ceil(Math.hypot(dx,dy,dz)/.18);
+      const dark=night();
       for(let i=0;i<steps;i++){
         const pos=cam.pos;
         const height=Math.max(groundEyeHeight,pos[2]+dz/steps);
-        if(dz && !renderer.blocked(pos[0],pos[1],height))pos[2]=height;
-        if(dx && !renderer.blocked(pos[0]+dx/steps,pos[1],pos[2]))pos[0]+=dx/steps;
-        if(dy && !renderer.blocked(pos[0],pos[1]+dy/steps,pos[2]))pos[1]+=dy/steps;
+        if(dz && !renderer.blocked(pos[0],pos[1],height,dark))pos[2]=height;
+        if(dx && !renderer.blocked(pos[0]+dx/steps,pos[1],pos[2],dark))pos[0]+=dx/steps;
+        if(dy && !renderer.blocked(pos[0],pos[1]+dy/steps,pos[2],dark))pos[1]+=dy/steps;
       }
     }
     function tick(now){
@@ -154,7 +167,10 @@
         const dt=Math.min((now-last)/1000,.09);last=now;
         if(cameraTransition)updateCamera(now);
         else if(walking)advance(dt);
-        if(!motion.matches)time+=dt;
+        if(!motion.matches){
+          time+=dt;
+          if(!coastal && night())droneTime+=dt;
+        }
         render();
       }
       if(!motion.matches||walking||cameraTransition)frame=requestAnimationFrame(tick);
@@ -216,6 +232,7 @@
       if(!visible && walking)endWalk();wake();
     }).observe(park);
     new MutationObserver(()=>{
+      if(!night())droneTime=0;
       if(coastal && park.concertLook?.slot === 'haikou'){
         setCoastalView();
         if(!walking && !cameraTransition)Object.assign(cam,overview,{pos:[...overview.pos]});
@@ -230,8 +247,12 @@
       enter.hidden=true;if(coastal){message.textContent='当前显示场馆静态预览';return;}message.textContent='当前显示园区静态预览，可向下浏览演出视频。';
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
-    Promise.all([load('renderer.js'),load(coastal ? 'coastal.js' : 'park.js')]).then(async()=>{
-      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark);
+    const assets=[load('renderer.js?v=night-show'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
+    if(!coastal)assets.push(load('drone-formations.js'));
+    Promise.all(assets).then(async()=>{
+      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark,
+        coastal ? [] : window.parkDroneFormations);
+      if(!coastal)delete window.parkDroneFormations;
       if(coastal) delete window.coastalPark; else delete window.concertPark;render();park.classList.add('is-ready');enter.disabled=false;message.textContent='';wake();
     }).catch(error=>{console.warn('Concert park preview:',error);fallback();});
   }
