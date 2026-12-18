@@ -26,7 +26,6 @@
     const spawn = coastal ? [17, 48, 3.6] : [-36,72,4.3];
     const groundEyeHeight = 1.95;
     const overview = coastal ? {} : {pos:[-64,12,27], yaw:.47, pitch:-.08};
-    const nightOverview = {pos:[-43,19,54], yaw:.30, pitch:.07};
     function setCoastalView(){
       Object.assign(overview,{zoom:1},park.dataset.scene === 'sunrise'
         ? {pos:[42,100,29],yaw:-2.78,pitch:-.17}
@@ -45,15 +44,15 @@
       if (park.dataset.scene === 'sunrise') return 0;
       return shell.dataset.theme === 'dark' ? 1 : 0;
     };
-    function mainOverview(){
-      if(coastal || !night())return overview;
-      const zoom=Math.max(.55,Math.min(1.16,canvas.clientWidth/canvas.clientHeight));
-      return {...nightOverview,zoom};
-    }
+    const onHome=()=>!coastal&&!park.concertLook;
     function render(){
       if(gaming)return;
+      if(onHome()){
+        if(renderer)window.walkOverview?.(canvas,renderer);
+        return;
+      }
       if(!coastal && !walking && !cameraTransition){
-        const view=mainOverview();
+        const view=overview;
         Object.assign(cam,{...view,pos:[...view.pos],zoom:view.zoom??1});
       }
       renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook,droneTime);
@@ -111,7 +110,7 @@
       clearInput();
       park.classList.remove('is-walking');
       delete park.dataset.input;
-      moveCameraTo(mainOverview());
+      moveCameraTo(overview);
       if(restoreFocus)enter.focus({preventScroll:true});
     }
     function beginKeyboardWalk(){
@@ -129,8 +128,7 @@
         if(gaming)return;
         gaming=true;
         try{
-          await load('game.js?v=gates');
-          await window.walkGame({canvas,renderer,load,night:night(),motion});
+          await window.walkGame({canvas,renderer,load,night:0,motion});
         }catch(error){
           console.error(error);
           message.textContent='漫游加载失败，请重新进入。';
@@ -178,7 +176,7 @@
       }
     }
     function tick(now){
-      frame=0;if(!renderer||!playing())return;
+      frame=0;if(!renderer||!playing()||onHome())return;
       if(now-last>=30){
         const dt=Math.min((now-last)/1000,.09);last=now;
         if(cameraTransition)updateCamera(now);
@@ -263,12 +261,11 @@
       enter.hidden=true;if(coastal){message.textContent='当前显示场馆静态预览';return;}message.textContent='当前显示园区静态预览，可向下浏览演出视频。';
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
-    const assets=[load('renderer.js?v=gates'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
-    if(!coastal)assets.push(load('drone-formations.js'));
+    const assets=[load('renderer.js?v=flight'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
+    if(!coastal)assets.push(load('game.js?v=flight').then(()=>window.loadWalkAssets(load)));
     Promise.all(assets).then(async()=>{
-      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark,
-        coastal ? [] : window.parkDroneFormations);
-      if(!coastal)delete window.parkDroneFormations;
+      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark);
+      if(!coastal)await window.prepareWalk(renderer,load);
       if(coastal) delete window.coastalPark; else delete window.concertPark;render();park.classList.add('is-ready');enter.disabled=false;message.textContent='';wake();
     }).catch(error=>{console.warn('Concert park preview:',error);fallback();});
   }

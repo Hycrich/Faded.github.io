@@ -27,35 +27,64 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
   // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
-  const solid=groups.filter(g=>g.kind>=0&&g.kind<=3);
-  const visibleAt=(kind,night)=>kind<2||kind===(night?3:2);
-  function ray(origin,dir,limit){
-    const [x,y,z]=origin,[u,v,w]=dir;
+  const solid=groups.filter(g=>g.kind>=0&&g.kind!==4);
+  const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
+  function ray(origin,dir,limit,foot=false){
+    let [x,y,z]=origin,[u,v,w]=dir;
+    const radius=foot ? .18 : 0;
     let hit=limit;
     for(const g of solid){
       if(!visibleAt(g.kind,world.night))continue;
+      if(g.kind>=9){
+        // Transform the query into the carousel's local frame, including rider bob.
+        const a=world.time*.2856,c=Math.cos(a),s=Math.sin(a);
+        x=26+c*(origin[0]-26)+s*(origin[1]-430);
+        y=430-s*(origin[0]-26)+c*(origin[1]-430);
+        z=origin[2]-(g.kind>=10?.27*Math.sin(world.time*2.3562+(g.kind-10)*1.5708):0);
+        u=c*dir[0]+s*dir[1];v=c*dir[1]-s*dir[0];
+      }
       const dx=g.x-x,dy=g.y-y,dz=g.z-z;
       const t=Math.min(hit,Math.max(0,dx*u+dy*v+dz*w));
-      if((dx-t*u)**2+(dy-t*v)**2+(dz-t*w)**2>g.r*g.r)continue;
+      if((dx-t*u)**2+(dy-t*v)**2+(dz-t*w)**2>(g.r+radius)**2)continue;
       for(let i=g.start;i<g.start+g.count;i+=3){
         const a=faces[i]*4,b=faces[i+1]*4,c=faces[i+2]*4;
         const ax=xyz[a],ay=xyz[a+1],az=xyz[a+2];
         const bx=xyz[b]-ax,by=xyz[b+1]-ay,bz=xyz[b+2]-az;
         const cx=xyz[c]-ax,cy=xyz[c+1]-ay,cz=xyz[c+2]-az;
+        if(foot){
+          // A small sole spans plank seams and stair edges. Reject vertical faces
+          // and use distances to the three actual edges for narrow triangles.
+          const rx=x-ax,ry=y-ay;
+          if(rx<Math.min(0,bx,cx)-radius||rx>Math.max(0,bx,cx)+radius||
+             ry<Math.min(0,by,cy)-radius||ry>Math.max(0,by,cy)+radius)continue;
+          const area=bx*cy-by*cx;
+          if(Math.abs(area)<1e-8||(by*cz-bz*cy)**2+(bz*cx-bx*cz)**2>1.5*area*area)continue;
+          const f=(rx*cy-ry*cx)/area,h=(bx*ry-by*rx)/area;
+          if((f<0||h<0||f+h>1)&&
+            Math.min(edge2(rx,ry,bx,by),edge2(rx,ry,cx,cy),
+              edge2(rx-bx,ry-by,cx-bx,cy-by))>radius*radius)continue;
+          const d=z-az-f*bz-h*cz;
+          if(d>=0&&d<hit)hit=d;
+          continue;
+        }
         const px=v*cz-w*cy,py=w*cx-u*cz,pz=u*cy-v*cx;
         const det=bx*px+by*py+bz*pz;
         if(Math.abs(det)<1e-9)continue;
         const rx=x-ax,ry=y-ay,rz=z-az;
         const f=(rx*px+ry*py+rz*pz)/det;
-        if(f<0||f>1)continue;
+        if(f< -1e-7||f>1.0000001)continue;
         const qx=ry*bz-rz*by,qy=rz*bx-rx*bz,qz=rx*by-ry*bx;
         const h=(u*qx+v*qy+w*qz)/det;
-        if(h<0||f+h>1)continue;
+        if(h< -1e-7||f+h>1.0000001)continue;
         const d=(cx*qx+cy*qy+cz*qz)/det;
         if(d>.001&&d<hit)hit=d;
       }
     }
     return hit;
+  }
+  function edge2(x,y,dx,dy){
+    const t=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy)));
+    return (x-t*dx)**2+(y-t*dy)**2;
   }
   function upload(target,data){
     const b=gl.createBuffer();
@@ -122,7 +151,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       shade=lightClip(X).xyz*.5+.5;gl_Position=project(X);
     }`,`
     in vec3 X,shade;in vec4 M;
-    uniform vec3 eye,player,hue;uniform float night,clock;
+    uniform vec3 eye,player,hue;uniform float night,clock,aerial;
     uniform sampler2D shadows,lights;uniform highp usampler2D tiles;
     out vec4 color;
     #define T clock
@@ -171,7 +200,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
       c*=1.-.65*exp(-4.*dot(X.xy-player.xy,X.xy-player.xy)-3.*abs(X.z-player.z));
       vec3 fog=mix(vec3(.94,.86,.8),vec3(.13,.095,.19),night);
-      color=vec4(mix(sqrt(c/(1.+.45*c)),fog,1.-exp(-.00155*d)),1.);
+      color=vec4(mix(sqrt(c/(1.+.45*c)),fog,1.-exp(-mix(.00155,.00039,aerial)*d)),1.);
     }`);
   const lightData=lights.flatMap(([x,y,z,r,g,b,p,s])=>[x,y,z,1.4*s*s+.23,r*p*.02,g*p*.02,b*p*.02,p]);
   texture(2,gl.RGBA32F,2,lights.length,gl.RGBA,gl.FLOAT,new Float32Array(lightData));
@@ -264,18 +293,6 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.uniform3f(actor.u.position,pos[0],pos[1],pos[2]-bottom*scale+.022+.055*Math.abs(stride));
     gl.bindTexture(gl.TEXTURE_2D,texture);gl.bindVertexArray(vao);
     gl.drawElements(gl.TRIANGLES,size,gl.UNSIGNED_INT,0);
-  }
-  function portrait(canvas,icon){
-    const n=Math.min(canvas.width,canvas.height,192);
-    gl.viewport(0,0,n,n);gl.clearColor(.98,.78,.46,1);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);gl.useProgram(actor.handle);
-    gl.uniform3f(actor.u.eye,0,-1.46,1.25);gl.uniform3f(actor.u.forwardDir,0,1,0);
-    gl.uniform3f(actor.u.rightDir,1,0,0);gl.uniform3f(actor.u.upDir,0,0,1);
-    gl.uniform2f(actor.u.lens,1.8,1.8);gl.uniform1f(actor.u.night,0);
-    character([0,0,0],Math.PI,0,0);
-    icon.getContext('2d').drawImage(canvas,0,canvas.height-n,n,n,0,0,icon.width,icon.height);
-    gl.bindVertexArray(null);
   }
   // A looping sequence of the film's blue, scarlet and gold lighting cues.
   const palette=[[1,.48,.12],[1,.75,.40],[1,.095,.028],[.33,.42,.77],[.13,.24,1],[1,.29,.065]];
@@ -426,8 +443,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
   `);
   function draw({use,cam,forward,right,up,lens,height,night,time}){
+    world.time=time;
+    const aerial=cam.aerial||0;
     const {pos,heading,phase,speed,first,goal}=world;
     use(land);gl.bindVertexArray(mesh);
+    gl.uniform1f(land.u.aerial,aerial);
     gl.uniform3fv(land.u.player,pos);
     const hue=stageHue(time);
     gl.uniform3fv(land.u.hue,hue);
@@ -438,11 +458,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       const d=x*forward[0]+y*forward[1]+z*forward[2];
       if(d< -g.r||Math.abs(x*right[0]+y*right[1])*lens[0]>d+kx*g.r||
          Math.abs(x*up[0]+y*up[1]+z*up[2])*lens[1]>d+ky*g.r)return false;
-      if(g.kind>=1)return visibleAt(g.kind,night)&&d<340+g.r;
+      if(g.kind>=1)return visibleAt(g.kind,night)&&d<340+g.r+700*aerial;
       const far=x*x+y*y+z*z>10000;
-      return (g.kind===-1)===far && d<425+g.r && g.r>.002*d;
+      return (g.kind===-1)===far && d<425+g.r+700*aerial && g.r>.002*d;
     });
-    if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180)for(const g of rides){
+    if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
     }
     if(!first&&model&&cam.distance>1){
@@ -473,6 +493,6 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
     gl.bindVertexArray(null);
   }
-  const world={draw,ray,portrait,setModel,phase:0,speed:0,first:false,goal:null};
+  const world={draw,ray,setModel,phase:0,speed:0,first:false,goal:null,time:2};
   return world;
 };

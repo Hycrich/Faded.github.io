@@ -1,5 +1,7 @@
 (() => {
   const assets=window.walkAssets={};
+  const base=new URL('.',document.currentScript.src);
+  const thumbnail=id=>new URL('cast/'+id+'.webp',base).href;
   const dialog=document.createElement('dialog');
   dialog.className='sun-walk';
   dialog.setAttribute('aria-label','向阳而生园区漫游');
@@ -18,22 +20,53 @@
     </div>
     <div class="walk-status" role="status"></div>
     <div class="walk-bottom">
-      <label><canvas width="160" height="160" aria-hidden="true"></canvas>
-        <span>选择角色<select aria-label="选择角色"></select></span></label>
+      <button class="walk-cast" aria-haspopup="dialog"><img alt="">
+        <span>选择角色<b></b></span></button>
       <div class="walk-help">
-        <span><kbd>WASD</kbd> 移动</span><span><kbd>↑ ↓</kbd> 升降</span>
-        <span><kbd>← →</kbd> 转头</span><span><kbd>Shift</kbd> 加速</span>
+        <span><kbd>WASD</kbd> 移动</span><span><kbd>↑ ↓</kbd> 抬头低头</span>
+        <span><kbd>← →</kbd> 转头</span><span><kbd>空格 + ↑ ↓</kbd> 升降</span><span><kbd>Shift</kbd> 加速</span>
         <span>点击前往</span><span>拖动环顾</span><span><kbd>Esc</kbd> 退出</span>
       </div>
       <div class="walk-view"><button>第一人称</button><button>第三人称</button></div>
     </div>
     <div class="walk-touch">
       <div>${[['ArrowLeft','左转'],['KeyW','前'],['ArrowRight','右转'],['KeyA','左'],['KeyS','后'],['KeyD','右']].map(keyButton).join('')}</div>
-      <div>${[['ArrowUp','上升'],['ShiftLeft','加速'],['ArrowDown','下降']].map(keyButton).join('')}</div>
-    </div>`;
+      <div>${[['Rise','上升'],['ShiftLeft','加速'],['Sink','下降']].map(keyButton).join('')}</div>
+    </div>
+    <dialog class="cast-gallery" aria-label="选择角色">
+      <header><h2>选择角色</h2><button aria-label="关闭角色选择">×</button></header>
+      <div class="cast-tabs"><button>华晨宇</button><button>嘉宾</button><button>火星人</button></div>
+      <div class="cast-list"></div>
+    </dialog>`;
   function keyButton([code,text]){return '<button data-key="'+code+'">'+text+'</button>';}
   const find=s=>dialog.querySelector(s);
-  const select=find('select'),icon=find('label canvas'),status=find('.walk-status');
+  const picker=find('.walk-cast'),gallery=find('.cast-gallery'),status=find('.walk-status');
+  const tabs=[...dialog.querySelectorAll('.cast-tabs button')];
+  const category=id=>id<=13?0:id<=21?1:2;
+  function choose(buttons,index){
+    const bar=buttons[0].parentElement;
+    bar.style.setProperty('--index',index);
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+  }
+  function showGroup(index){
+    choose(tabs,index);
+    const list=find('.cast-list');
+    list.replaceChildren();
+    assets.names.names.forEach((name,i)=>{
+      const id=i+1;
+      if(category(id)!==index)return;
+      const card=document.createElement('button'),image=new Image();
+      card.dataset.actor=id;
+      card.setAttribute('aria-pressed',String(id===actor));
+      card.setAttribute('aria-label',name);
+      image.src=thumbnail(id);image.alt='';
+      card.append(image,index===0?name.replace(/^华晨宇/,''):name);
+      list.append(card);
+    });
+    list.scrollTop=0;
+  }
+  tabs.forEach((b,i)=>b.onclick=()=>showGroup(i));
+  find('.cast-gallery header button').onclick=()=>gallery.close();
   const sites=[...dialog.querySelectorAll('[data-site]')];
   const views=[...dialog.querySelectorAll('.walk-view button')];
   const light=find('.walk-light');
@@ -43,7 +76,7 @@
   const camera={pos:[],zoom:1};
   const spawns=[[0,77,4.5,0],[276,-3,0,.155],[68,412,0,0]];
   const revision='?v=gates';
-  let world,building,actor=1,request=0,session=0,site=0,first=false;
+  let world,actor=1,request=0,session=0,site=0,first=false;
   document.body.append(dialog);
   async function unpack(key,load){
     await load('walk/'+key+'.js'+(key==='world'?revision:''));
@@ -53,12 +86,22 @@
     const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return {...raw,buffer:await new Response(stream).arrayBuffer()};
   }
-  async function build(renderer,load){
-    const [data]=await Promise.all([unpack('world',load),load('world.js'+revision),load('walk/names.js'+revision)]);
+  window.loadWalkAssets=load=>Promise.all([load('walk/world.js'+revision),load('world.js?v=flight'),load('walk/names.js'+revision)]);
+  window.prepareWalk=async (renderer,load)=>{
+    const data=await unpack('world',load);
     world=renderer.createGame(context=>window.createWalkWorld(context,data));
     delete assets.world;
+  };
+  function overview(canvas){
+    const aspect=canvas.clientWidth/canvas.clientHeight;
+    return {pos:[260,-282,228],yaw:-.355,pitch:-.51,zoom:Math.min(1.63,.99*aspect+.31),aerial:1};
   }
-  async function change(id,canvas,load){
+  window.walkOverview=(canvas,renderer)=>{
+    if(!world)return;
+    world.night=0;world.first=true;world.goal=null;world.pos=[0,0,-500];
+    renderer.draw(overview(canvas),0,2,false,false,null,0,world);
+  };
+  async function change(id,load){
     const serial=++request;
     status.textContent='正在加载角色…';
     try{
@@ -67,23 +110,23 @@
       const bitmap=await createImageBitmap(texture,{imageOrientation:'flipY'});
       if(serial!==request){bitmap.close();return;}
       world.setModel(m,bitmap);bitmap.close();
-      world.portrait(canvas,icon);
+      picker.querySelector('img').src=thumbnail(id);
+      picker.querySelector('b').textContent=assets.names.names[id-1];
       actor=id;status.textContent='';
     }catch(error){
       if(serial!==request)return;
       console.error(error);
       status.textContent='角色加载失败，请重新选择。';
-      select.value=String(actor);
     }
   }
   function view(value){
     first=value;
-    views.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===Number(!first))));
+    choose(views,Number(!first));
     camera.pitch=first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
   }
   function ground(x,y,z){
     const top=z+.48;
-    return Math.max(0,top-world.ray([x,y,top],[0,0,-1],top+1));
+    return Math.max(0,top-world.ray([x,y,top],[0,0,-1],top+1,true));
   }
   let flying=false, falling=false;
   function travel(i){
@@ -92,13 +135,15 @@
     world.pos=[x,y,ground(x,y,z)];
     camera.yaw=world.heading=yaw;
     view(first);
-    sites.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+    choose(sites,i);
   }
   function steer(dt){
     const turn=down('ArrowRight')-down('ArrowLeft');
     camera.yaw+=turn*dt*1.65;
     const a=down('KeyD')-down('KeyA'),b=down('KeyW')-down('KeyS');
-    const c=down('ArrowUp')-down('ArrowDown');
+    const vertical=down('ArrowUp')-down('ArrowDown');
+    if(!down('Space'))camera.pitch=clamp(camera.pitch+vertical*dt*1.15,-1.3,1.24);
+    const c=down('Space')*vertical+down('Rise')-down('Sink');
     const boost=down('ShiftLeft')||down('ShiftRight');
     const stride=dt*(boost?21:7.5);
     const p=world.pos,dir=camera.yaw;
@@ -110,14 +155,6 @@
       dy=(Math.cos(dir)*b-Math.sin(dir)*a)*stride/length;
       dz=c*stride/length;
       if(c)flying=true;
-      // Stop at walls and railings. Flight clears them once the feet are above them.
-      const horizontal=Math.hypot(dx,dy);
-      if(horizontal){
-        const ray=[dx/horizontal,dy/horizontal,0];
-        const available=world.ray([p[0],p[1],p[2]+.58],ray,horizontal+.29);
-        const ratio=Math.max(0,available-.29)/horizontal;
-        dx*=ratio;dy*=ratio;
-      }
     }else if(world.goal){
       const [x,y,z]=world.goal.map((v,i)=>v-p[i]);
       const d=Math.hypot(x,y,z);
@@ -128,10 +165,21 @@
     }
     const distance=Math.hypot(dx,dy,dz);
     if(distance){
-      p[0]=clamp(p[0]+dx,-345,490);
-      p[1]=clamp(p[1]+dy,-385,610);
-      const floor=ground(p[0],p[1],p[2]);
-      p[2]=clamp(p[2]+(flying?dz:-12*dt),floor,185);
+      const horizontal=Math.hypot(dx,dy);
+      const steps=Math.max(1,Math.ceil(horizontal/.32));
+      let floor;
+      for(let i=0;i<steps;i++){
+        let step=horizontal/steps;
+        if(step&&!world.goal){
+          const available=world.ray([p[0],p[1],p[2]+.58],[dx/horizontal,dy/horizontal,0],step+.29);
+          step=Math.max(0,available-.29);
+        }
+        p[0]=clamp(p[0]+dx*step/(horizontal||1),-345,490);
+        p[1]=clamp(p[1]+dy*step/(horizontal||1),-385,610);
+        floor=ground(p[0],p[1],p[2]);
+        p[2]=clamp(p[2]+(flying?dz:-12*dt)/steps,floor,185);
+        if(step===0&&horizontal)break;
+      }
       if(arriving){
         world.goal=null;
         flying=p[2]>floor+.001;
@@ -141,7 +189,7 @@
       if(dx||dy)world.heading=Math.atan2(dx,dy);
       world.phase+=dt*(boost?19:12);
     }else{
-      if(falling){
+      if(falling||(!flying&&Math.hypot(p[0]-26,p[1]-430)<18)){
         const floor=ground(...p);
         p[2]=Math.max(floor,p[2]-12*dt);
         falling=p[2]>floor+.001;
@@ -171,13 +219,26 @@
     if(target[2]<-.1)return;
     world.goal=target;
   }
+  // Keep the camera above the satellite roof until the last descent to the runway.
+  function flyIn(canvas,t){
+    const start=overview(canvas),u=t*t*(3-2*t),v=1-u;
+    const pos=start.pos.map((p,i)=>p*v**3+3*v*v*u*[112,-125,164][i]+
+      3*v*u*u*[0,76,72][i]+camera.pos[i]*u**3);
+    const targetY=135;
+    const endZ=camera.pos[2]+Math.tan(camera.pitch)*(targetY-camera.pos[1]);
+    const targetZ=(start.pos[2]+Math.tan(start.pitch)*(targetY-start.pos[1])/Math.cos(start.yaw))*v+endZ*u;
+    const targetX=(start.pos[0]+Math.tan(start.yaw)*(targetY-start.pos[1]))*v**3;
+    const dx=targetX-pos[0],dy=targetY-pos[1];
+    return {pos,yaw:Math.atan2(dx,dy),pitch:Math.atan2(targetZ-pos[2],Math.hypot(dx,dy)),
+      zoom:start.zoom*v+u,distance:camera.distance,aerial:v};
+  }
   window.walkGame=async ({canvas,renderer,load,night,motion})=>{
     const current=++session;
     const home=canvas.parentElement;
     const controller=new AbortController();
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal});
     const active=()=>current===session&&dialog.open;
-    let frame,last=0,time=2,drag;
+    let frame,last=0,time=2,drag,flightStart,flightTime=0,entering=true;
     function reset(){keys.clear();drag=null;if(world)world.goal=null;}
     function toggle(){
       if(world)world.night=night;
@@ -187,14 +248,23 @@
     function tick(now){
       if(!active())return;
       const dt=clamp((now-last)/1000,0,.12);last=now;
-      steer(dt);
+      if(gallery.open)return;
+      // Shader compilation or model uploads can stall the first few frames.
+      // Limit jumps, but keep entry bounded on software renderers.
+      flightStart??=now;
+      if(entering)flightTime+=dt;
+      const progress=motion.matches||now-flightStart>=5000?1:Math.min(1,flightTime/2.75);
+      if(entering&&progress>=1){
+        entering=false;dialog.classList.remove('flying');
+      }
+      if(!entering)steer(dt);
       if(!motion.matches)time+=dt;
-      renderer.draw(camera,night,time,false,!motion.matches,null,time,world);
+      renderer.draw(entering?flyIn(canvas,progress):camera,night,time,false,!motion.matches,null,time,world);
       frame=requestAnimationFrame(tick);
     }
     dialog.prepend(canvas);canvas.classList.add('walk-scene');
-    dialog.classList.add('loading');
-    status.textContent='正在加载主舞台、乌托邦和火星营地…';
+    dialog.classList.add('flying');
+    status.textContent='';
     dialog.showModal();toggle();
     const closed=new Promise(resolve=>{
       const exit=()=>{dialog.close();resolve();};
@@ -203,17 +273,26 @@
       on(dialog,'cancel',e=>{e.preventDefault();exit();});
     });
     async function start(){
-      building??=build(renderer,load).catch(error=>{building=null;throw error;});
-      await building;
-      if(!active())return;
       world.night=night;
-      if(!select.length)assets.names.names.forEach((name,i)=>select.add(new Option(name,i+1)));
-      select.value=String(actor);
-      travel(site);
-      await change(actor,canvas,load);
+      first=false;travel(0);steer(0);
+      // Fetch the model during the flight so the camera can leave the overview immediately.
+      if(!picker.querySelector('b').textContent)change(actor,load);
       if(!active())return;
-      dialog.classList.remove('loading');
-      on(select,'change',()=>{change(Number(select.value),canvas,load);canvas.focus();});
+      on(picker,'click',()=>{
+        reset();showGroup(category(actor));gallery.showModal();
+        const selected=find('.cast-list [aria-pressed="true"]');
+        selected.focus({preventScroll:true});selected.scrollIntoView({block:'nearest'});
+      });
+      on(gallery,'close',()=>{if(active()){canvas.focus();last=performance.now();cancelAnimationFrame(frame);tick(last);}});
+      on(gallery,'click',e=>{
+        if(e.target===gallery){
+          const r=gallery.getBoundingClientRect();
+          if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)gallery.close();
+        }
+        const card=e.target.closest('[data-actor]');
+        if(!card)return;
+        gallery.close();change(Number(card.dataset.actor),load);
+      });
       on(light,'click',()=>{
         night=1-night;toggle();
         if(!first&&site===0&&camera.pitch===(night?-.025:.065))view(false);
@@ -223,8 +302,8 @@
       on(window,'blur',reset);
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
-        if(e.target===select||e.altKey||e.ctrlKey||e.metaKey)return;
-        if(!/^(Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
+        if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey)return;
+        if(!/^(Space|Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
         e.preventDefault();keys.add(e.code);
       });
       on(window,'keyup',e=>keys.delete(e.code));
@@ -233,7 +312,7 @@
         on(btn,'lostpointercapture',()=>keys.delete(btn.dataset.key));
       }
       on(canvas,'pointerdown',e=>{
-        if(e.button!==0)return;
+        if(entering||e.button!==0)return;
         canvas.setPointerCapture(e.pointerId);
         drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
       });
@@ -248,16 +327,17 @@
         if(e.pointerId===drag?.id&&!drag.moved)destination(e,canvas);
       });
       on(canvas,'lostpointercapture',()=>{drag=null;});
-      canvas.focus();tick(performance.now());
+      canvas.focus();last=performance.now();tick(last);
     }
     try{
       start().catch(error=>{
         console.error(error);
-        if(active()){building=null;status.textContent='园区加载失败，请退出后重新进入。';}
+        if(active()){dialog.classList.remove('flying');status.textContent='园区加载失败，请退出后重新进入。';}
       });
       await closed;
     }finally{
       ++session;++request;controller.abort();cancelAnimationFrame(frame);reset();
+      if(gallery.open)gallery.close();
       canvas.classList.remove('walk-scene');home.prepend(canvas);
     }
   };

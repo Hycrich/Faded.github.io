@@ -45,7 +45,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     uniform vec2 lens;
     vec4 project(vec3 p) {
       vec3 d=p-eye; float w=dot(d,forwardDir);
-      return vec4(dot(d,rightDir)*lens.x,dot(d,upDir)*lens.y,w*1.00032-.24,w);
+      return vec4(dot(d,rightDir)*lens.x,dot(d,upDir)*lens.y,w*1.00018-.24,w);
     }`;
   const shadowPosition = `
     vec3 sunClip(vec3 p) {return vec3((p.xy+p.z*vec2(.58,.46)-vec2(0.,65.))/240., .97-p.z*.016);}`;
