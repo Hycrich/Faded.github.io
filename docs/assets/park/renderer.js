@@ -75,7 +75,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     out vec2 uv;
     void main(){uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2)*2.-1.;gl_Position=vec4(uv,1.,1.);}`,
     camera + `
-    in vec2 uv; uniform float night,sunrise; out vec4 color;
+    in vec2 uv; uniform float night,sunrise; uniform bool festival; out vec4 color;
     ${environment}
     void main(){
       vec3 d=normalize(forwardDir+rightDir*uv.x/lens.x+upDir*uv.y/lens.y);
@@ -88,6 +88,10 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       day+=vec3(.24,.17,.06)*pow(sun,16.)+vec3(.5)*smoothstep(.9996,.9999,sun);
       vec3 dark=mix(${coastal ? 'vec3(.16,.11,.21),vec3(.018,.028,.086)' : 'vec3(.205,.080,.047),vec3(.023,.011,.016)'},smoothstep(-.03,.5,h));
       if(${!coastal})dark+=vec3(.095,.032,.009)*pow(max(0.,dot(d,normalize(vec3(.24,.96,.06)))),10.);
+      if(festival){
+        dark=mix(vec3(.145,.118,.246),vec3(.022,.026,.086),smoothstep(-.03,.65,h));
+        dark+=vec3(.092,.036,.025)*exp(-h*4.)*wisps;
+      }
       vec2 star=vec2(atan(d.y,d.x),asin(d.z))*340.;
       dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
       if(haikouNight)dark=mix(vec3(.105,.15,.235),vec3(.049,.075,.14),smoothstep(0.,.8,h));
@@ -356,7 +360,9 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     }
   }
   emit(park.nozzles,0,190);
+  const waterCount=seeds.length/6;
   emit([[-36,106,6],[36,106,6]],1,430);
+  const burstStart=seeds.length/6;
   emit([[-36,161,55],[6,167,70],[46,158,56]],2,410);
   const effects=gl.createVertexArray();gl.bindVertexArray(effects);upload(gl.ARRAY_BUFFER,new Float32Array(seeds));
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);}
@@ -677,7 +683,8 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       gl.uniform2fv(u.lens,lens);gl.uniform1f(u.sunrise??null,Number(sunrise));gl.uniform1f(u.night??null,night);gl.uniform1f(u.clock??null,time);
     }
     gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
-    use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+    use(sky);gl.uniform1i(sky.u.festival,Number(!!game));
+    gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
     if(game){
       game.draw({use,cam,forward,right,up,lens,height,night,time});
     }else{
@@ -691,7 +698,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     }
     gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.depthMask(false);
     if(night && drones && !game)drawDrones(droneTime,animated,height,use);
-    if(night || coastal || look){
+    if(!game && (night || coastal || look)){
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(beam);
       gl.bindVertexArray(fixtures);
       gl.uniform1i(beam.u.lenses,0);
@@ -701,11 +708,18 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
         gl.uniform1f(beam.u.pixels,height*.69);
         gl.drawArraysInstanced(gl.POINTS,0,1,lamps.length/5);
       }
-      gl.bindVertexArray(null);if(!coastal && night){use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
+      gl.bindVertexArray(null);
     }
+    if(!coastal && night){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     if(!coastal && (!look || night)){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
-    gl.drawArrays(gl.POINTS,0,seeds.length/6);gl.bindVertexArray(null);}
+    // The game renders the V14 streamers in place of the preview's paper dots.
+    if(!game)gl.drawArrays(gl.POINTS,0,seeds.length/6);
+    else if(night){
+      gl.drawArrays(gl.POINTS,0,waterCount);
+      gl.drawArrays(gl.POINTS,burstStart,seeds.length/6-burstStart);
+    }
+    gl.bindVertexArray(null);}
     if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? (look?.slot==='haikou' ? 'haikou' : 'fireworks') : null),time,height,use,look);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }

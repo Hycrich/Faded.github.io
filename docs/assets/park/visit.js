@@ -129,7 +129,7 @@
         if(gaming)return;
         gaming=true;
         try{
-          await load('game.js');
+          await load('game.js?v=gates');
           await window.walkGame({canvas,renderer,load,night:night(),motion});
         }catch(error){
           console.error(error);
@@ -263,7 +263,7 @@
       enter.hidden=true;if(coastal){message.textContent='当前显示场馆静态预览';return;}message.textContent='当前显示园区静态预览，可向下浏览演出视频。';
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
-    const assets=[load('renderer.js?v=v14'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
+    const assets=[load('renderer.js?v=gates'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
     if(!coastal)assets.push(load('drone-formations.js'));
     Promise.all(assets).then(async()=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark,

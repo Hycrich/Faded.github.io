@@ -26,11 +26,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
 
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
-  const solid=groups.filter(g=>g.kind===0||g.kind===1);
+  // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
+  const solid=groups.filter(g=>g.kind>=0&&g.kind<=3);
+  const visibleAt=(kind,night)=>kind<2||kind===(night?3:2);
   function ray(origin,dir,limit){
     const [x,y,z]=origin,[u,v,w]=dir;
     let hit=limit;
     for(const g of solid){
+      if(!visibleAt(g.kind,world.night))continue;
       const dx=g.x-x,dy=g.y-y,dz=g.z-z;
       const t=Math.min(hit,Math.max(0,dx*u+dy*v+dz*w));
       if((dx-t*u)**2+(dy-t*v)**2+(dz-t*w)**2>g.r*g.r)continue;
@@ -102,7 +105,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     if(multi)multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,gl.UNSIGNED_INT,starts,0,n);
     else for(let i=0;i<n;i++)gl.drawElements(gl.TRIANGLES,counts[i],gl.UNSIGNED_INT,starts[i]);
   }
-  drawGroups(solid,()=>true);
+  drawGroups(solid,g=>visibleAt(g.kind,false));
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);
   const land=program(camera+sun+`
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
@@ -119,7 +122,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       shade=lightClip(X).xyz*.5+.5;gl_Position=project(X);
     }`,`
     in vec3 X,shade;in vec4 M;
-    uniform vec3 eye,player,goal;uniform float night,clock;
+    uniform vec3 eye,player,hue;uniform float night,clock;
     uniform sampler2D shadows,lights;uniform highp usampler2D tiles;
     out vec4 color;
     #define T clock
@@ -145,14 +148,28 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
           vec3 L=l.xyz-X;
           lit+=v.rgb*(.14+max(0.,dot(N,normalize(L))))/(dot(L,L)+l.w);
         }
-        lit+=vec3(1.4,.42,.13)*exp(-.038*length(X.xy-vec2(0,112)))*(.85+.28*cos(X.x*.5+clock));
+        float spill=exp(-.028*length(X.xy-vec2(0,100)));
+        lit+=hue*spill*(1.25+.54*cos(X.x*.5+clock)+beat.x*.3);
+        vec2 aisle=vec2(abs(X.x)-3.22,X.y-clamp(X.y,59.,105.));
+        lit+=hue*exp(-length(aisle)*1.6)*1.7;
       }
       float grain=fract(sin(dot(floor(X*8.),vec3(37.,63.,11.)))*894.21);
       vec3 c=M.rgb*M.rgb*(lit*(.93+.12*grain)+e*mix(.19,1.,night));
-      if(M.a>.999)c=sunflower(X.xz)*1.4;
+      if(abs(X.x)<3.4&&abs(X.x)>3.1&&X.y>57.&&X.y<105.&&X.z<4.6&&e>1.){
+        c=mix(vec3(.16,.12,.103),hue*(.47+.22*sin(X.y*.33-clock*3.)),night);
+      }
+      if(M.a>.999&&night>.5)c=sunflower(X.xz)*1.4;
+      if(night<.5&&X.y>135.&&X.y<150.&&abs(X.x)<49.&&X.z>7.6){
+        vec2 p=X.xz;
+        float patina=wash(p*.55)+.48*wash(p*2.7);
+        float wear=inkNoise(p*28.)*.32+inkNoise(p*7.)*.21;
+        c*=clamp(.97+patina+wear,.38,1.5);
+        if(abs(X.x)<12.&&X.y>138.98)c*=.62;
+        c=mix(c,vec3(.025,.067,.062)*lit,.63*smoothstep(.26,.52,patina));
+        float rim=pow(1.-abs(dot(N,normalize(eye-X))),3.);
+        c+=vec3(.14,.066,.025)*rim;
+      }
       c*=1.-.65*exp(-4.*dot(X.xy-player.xy,X.xy-player.xy)-3.*abs(X.z-player.z));
-      float ring=abs(length(X.xy-goal.xy)-.53-.09*sin(5.*clock));
-      c+=vec3(2.,1.4,.35)*(1.-smoothstep(.025,.08,ring))*step(abs(X.z-goal.z),.35);
       vec3 fog=mix(vec3(.94,.86,.8),vec3(.13,.095,.19),night);
       color=vec4(mix(sqrt(c/(1.+.45*c)),fog,1.-exp(-.00155*d)),1.);
     }`);
@@ -191,7 +208,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       vec3 X=position+rotation*(skin*vec4(p,1)).xyz*scale;
       normal=rotation*mat3(skin)*n;st=uv;gl_Position=project(X);
     }`,`
-    in vec2 st;in vec3 normal;uniform sampler2D skin;uniform float night;uniform vec3 forwardDir;
+    in vec2 st;in vec3 normal;uniform sampler2D skin;uniform float night;uniform vec3 forwardDir,hue;
     out vec4 color;
     void main(){
       vec3 dye=texture(skin,st).rgb;
@@ -204,7 +221,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       float key=max(0.,dot(N,normalize(vec3(-.45,-.5,.76))));
       float rim=pow(1.-abs(dot(N,forwardDir)),3.);
       color=vec4(dye*(.8+.36*key)*mix(vec3(1.),vec3(.91,.85,.96),night)
-        +rim*mix(vec3(.17),vec3(.48,.24,.11),night),1.);
+        +rim*mix(vec3(.17),.49*hue+vec3(.03),night),1.);
     }`);
   let model;
   function setModel(m,bitmap){
@@ -260,12 +277,160 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     icon.getContext('2d').drawImage(canvas,0,canvas.height-n,n,n,0,0,icon.width,icon.height);
     gl.bindVertexArray(null);
   }
+  // A looping sequence of the film's blue, scarlet and gold lighting cues.
+  const palette=[[1,.48,.12],[1,.75,.40],[1,.095,.028],[.33,.42,.77],[.13,.24,1],[1,.29,.065]];
+  function stageHue(t){
+    const phase=t/7, index=Math.floor(phase)%palette.length;
+    const blend=.5-.5*Math.cos(Math.PI*(phase%1));
+    return palette[index].map((v,i)=>v+(palette[(index+1)%palette.length][i]-v)*blend);
+  }
+  const glow=`in vec3 rgb;out vec4 color;
+    void main(){
+      vec2 q=gl_PointCoord-.5;float r=dot(q,q);
+      color=vec4(rgb*(exp(-66.*r)+.16*exp(-13.*r)),1.);
+    }`;
+  const lamps=program(camera+`
+    layout(location=0) in vec4 lamp;
+    uniform float clock,pixels;uniform vec3 hue;out vec3 rgb;
+    void main(){
+      vec3 p=lamp.xyz;float seed=lamp.w;
+      if(seed<1.){
+        p.z+=.18*sin(clock*4.+seed*27.);
+        p.x+=.21*sin(clock*2.3+p.y*.2+seed);
+      }
+      gl_Position=project(p);
+      float wave=.5+.5*sin(.22*p.y+.08*p.x-2.4*clock+4.*seed);
+      rgb=mix(hue*hue,vec3(1.,.78,.54),.18*seed)*(.32+1.45*wave)*(.45+.55*seed);
+      gl_PointSize=clamp(pixels*.59/gl_Position.w,2.,10.);
+      if(seed>1.){
+        rgb=mix(hue,vec3(1.,.92,.74),.31)*(1.35+1.63*wave);
+        gl_PointSize=clamp(pixels*1.17/gl_Position.w,5.,36.);
+      }
+    }`,glow);
+  const beams=program(camera+`
+    uniform float clock;uniform vec3 hue;out vec3 rgb;out vec2 uv;
+    void main(){
+      int i=gl_VertexID/6,j=gl_VertexID%6;
+      float x=(j==1||j==2||j==4)?1.:-1.,y=(j==2||j==4||j==5)?1.:0.;
+      float f=float(i%11)/10.-.5,bank=float(i/11);
+      float angle=f*1.34+.4*sin(clock*.65+bank*.37)+.115*sin(clock*.27+f*5.);
+      vec3 p=vec3((i<33?-77.:77.)+f*6.,24.+float(i/11%3)*41.,23.);
+      vec3 dir=normalize(vec3(sin(angle),-.25+.31*cos(clock*.34+bank),cos(angle)));
+      float width=4.3,reach=108.;
+      if(i>=66){
+        p=vec3((bank-8.)*21.+f*12.,105.,5.);
+        dir=normalize(vec3(sin(angle*.76),-.48+.26*cos(clock*.76),cos(angle)));
+        width=2.3;reach=69.;
+      }
+      if(i>=121){
+        p=vec3(f*41.,28.,22.);dir=normalize(vec3(.65*sin(angle+f),-.64,-1.));
+        width=1.2;reach=26.;
+      }
+      vec3 axis=normalize(cross(p-eye,dir));
+      gl_Position=project(p+dir*reach*y+axis*x*(.14+y*width));
+      rgb=mix(hue,vec3(1.,.91,.69),.25+.24*sin(bank*6.+f*9.+.4*clock))
+          *(.64+.22*cos(bank+clock+f*7.)+.14*sin(clock*4.));
+      uv=vec2(x,y);
+    }`,`in vec3 rgb;in vec2 uv;out vec4 color;
+    void main(){
+      float fade=pow(1.-uv.y,2.)*.142/(.17+uv.y);
+      color=vec4(rgb*fade*exp(-3.5*uv.x*uv.x),1.);
+    }`);
+  const {zones,ribbon,paper}=window.walkAssets.names;
+  const pointsOnStage=[],launch=[];
+  for(const [x0,y0,x1,y1] of zones){
+    for(let x=x0+.4;x<x1;x+=.86)for(let y=y0+.3;y<y1;y+=.86){
+      if(Math.abs(x)>68&&y>15)continue;
+      pointsOnStage.push(x+Math.random()*.52-.26,y+Math.random()*.46-.23,1.54+.56*Math.random(),Math.random());
+    }
+  }
+  for(let i=0;i<240;i++){
+    const a=i*Math.PI/120,x=16.85*Math.cos(a),y=43+16.85*Math.sin(a);
+    pointsOnStage.push(x,y,4.78,1.2);
+    if(i%6===0&&(Math.abs(x)>3.5||y<43))launch.push(x,y,4.64);
+  }
+  for(const s of [-1,1]){
+    for(let i=0;i<17;i++)launch.push(s*(4+53*i/16),105,4.6,s*(4+53*i/16),142.75,6.1);
+    for(let i=0;i<18;i++)launch.push(s*3.27,60+i*44/17,4.63,s*(17+45*i/17),43,4.64);
+    for(let y=60;y<105;y+=.8)pointsOnStage.push(3.21*s,y,4.64,1.35);
+  }
+  for(let x=-56;x<57;x+=1.3)pointsOnStage.push(x,105,4.96,1.5,x,124,6.2,1.5);
+  const crowd=gl.createVertexArray();gl.bindVertexArray(crowd);
+  upload(gl.ARRAY_BUFFER,new Float32Array(pointsOnStage));attribute(0,4,gl.FLOAT,16,0);
+
+  // World-space emitters only. The film's close-up camera overlays would obscure navigation.
+  const header=camera+`
+    #define side rightDir
+    #define up upDir
+    #define T clock
+    uniform float clock;
+    float hash(float v){return fract(sin(11.31*v+4.2)*11871.2);}
+  `;
+  const streamers=program(header+ribbon,`in vec3 c;in float across,altitude;out vec4 color;
+    void main(){if(altitude<.18)discard;color=vec4(sqrt(max(c,vec3(0.)))*(1.-.15*across*across),1.);}`);
+  const flakes=program(header+paper,`in vec3 c;in vec2 uv;in float opacity,softness;out vec4 color;
+    void main(){
+      float r=max(abs(uv.x),abs(uv.y));
+      color=vec4(sqrt(max(c,vec3(0.))),opacity*(1.-smoothstep(1.-softness,1.,r)));
+    }`);
+  const jets=gl.createVertexArray();gl.bindVertexArray(jets);
+  const copies=62;
+  const bases=new Float32Array(launch.length*copies);
+  for(let i=0;i<copies;i++)bases.set(launch,i*launch.length);
+  upload(gl.ARRAY_BUFFER,bases);attribute(0,3,gl.FLOAT,12,0);gl.vertexAttribDivisor(0,1);
+  gl.bindVertexArray(null);
+  function concert(use,time,height,hue){
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+    use(lamps);gl.uniform1f(lamps.u.pixels,height*.69);gl.uniform3fv(lamps.u.hue,hue);
+    gl.bindVertexArray(crowd);gl.drawArrays(gl.POINTS,0,pointsOnStage.length/4);
+    gl.bindVertexArray(null);
+    use(beams);gl.uniform3fv(beams.u.hue,hue);gl.drawArrays(gl.TRIANGLES,0,132*6);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    const age=time%18;
+    if(age>=15)return;
+    const style=Math.floor(time/18)%3;
+    gl.bindVertexArray(jets);
+    use(streamers);
+    gl.uniform1f(streamers.u.age,age);gl.uniform1f(streamers.u.duration,15);
+    gl.uniform1i(streamers.u.style,[3,0,1][style]);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,launch.length);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    use(flakes);
+    gl.uniform1i(flakes.u.style,3);gl.uniform1f(flakes.u.age,age);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,6,bases.length/3);
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
+  }
   const rides=groups.filter(g=>g.kind>=9);
-  const terrain=groups.filter(g=>g.kind<9);
+  const terrain=groups.filter(g=>g.kind<4);
+  const emblem=groups.find(g=>g.kind===4);
+  const marker=program(camera+`
+    layout(location=0) in vec3 p;
+    uniform vec3 goal;uniform vec2 pixel;uniform float clock;
+    out float h;flat out int layer;
+    void main(){
+      h=p.y+.47;
+      vec4 anchor=project(goal);
+      float size=clamp(410./max(.5,anchor.w),48.,64.);
+      float bob=5.+3.*sin(clock*4.);
+      layer=gl_InstanceID/8;
+      float angle=float(gl_InstanceID%8)*.785398;
+      vec2 stroke=vec2(cos(angle),sin(angle))*(layer==0?1.87:layer==1?.59:0.);
+      anchor.xy+=pixel*anchor.w*(vec2(p.x*size,h*size+bob)+stroke);
+      gl_Position=anchor;
+    }`,`
+    in float h;flat in int layer;uniform float night;out vec4 color;
+    void main(){
+      vec3 edge=mix(vec3(1.,.96,.87),vec3(.24,.015,.06),night);
+      vec3 fill=mix(vec3(1.,.14,.04),mix(vec3(.78,.015,.095),vec3(1.,.96,.74),night),h);
+      color=vec4(layer==0?edge:fill,1.);
+    }
+  `);
   function draw({use,cam,forward,right,up,lens,height,night,time}){
     const {pos,heading,phase,speed,first,goal}=world;
     use(land);gl.bindVertexArray(mesh);
-    gl.uniform3fv(land.u.player,pos);gl.uniform3fv(land.u.goal,goal||[0,0,-500]);
+    gl.uniform3fv(land.u.player,pos);
+    const hue=stageHue(time);
+    gl.uniform3fv(land.u.hue,hue);
     gl.uniform1i(land.u.ride,0);
     const kx=Math.hypot(1,lens[0]),ky=Math.hypot(1,lens[1]);
     drawGroups(terrain,g=>{
@@ -273,7 +438,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       const d=x*forward[0]+y*forward[1]+z*forward[2];
       if(d< -g.r||Math.abs(x*right[0]+y*right[1])*lens[0]>d+kx*g.r||
          Math.abs(x*up[0]+y*up[1]+z*up[2])*lens[1]>d+ky*g.r)return false;
-      if(g.kind===1)return d<340+g.r;
+      if(g.kind>=1)return visibleAt(g.kind,night)&&d<340+g.r;
       const far=x*x+y*y+z*z>10000;
       return (g.kind===-1)===far && d<425+g.r && g.r>.002*d;
     });
@@ -281,9 +446,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
     }
     if(!first&&model&&cam.distance>1){
-      use(actor);character(pos,heading,Math.sin(phase)*speed,Math.cos(phase)*speed);
+      use(actor);gl.uniform3fv(actor.u.hue,hue);
+      character(pos,heading,Math.sin(phase)*speed,Math.cos(phase)*speed);
     }
     if(night){
+      if(Math.hypot(cam.pos[0],cam.pos[1]-42)<320)concert(use,time,height,hue);
       use(show);gl.bindVertexArray(drones);gl.bindBuffer(gl.ARRAY_BUFFER,flightBuffer);
       const index=Math.floor(time/8);
       for(let i=0;i<2;i++){
@@ -295,6 +462,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       gl.uniform1f(show.u.phase,t*t*(3-2*t));gl.uniform1f(show.u.pixels,height*.69);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
       gl.drawArrays(gl.POINTS,0,points);gl.depthMask(true);gl.disable(gl.BLEND);
+    }
+    if(goal){
+      use(marker);gl.bindVertexArray(mesh);
+      gl.uniform3fv(marker.u.goal,goal);
+      gl.uniform2f(marker.u.pixel,2/gl.drawingBufferWidth,2/height);
+      gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+      gl.drawElementsInstanced(gl.TRIANGLES,emblem.count,gl.UNSIGNED_INT,emblem.start*4,17);
+      gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
     }
     gl.bindVertexArray(null);
   }

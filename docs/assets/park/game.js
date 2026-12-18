@@ -41,11 +41,12 @@
   const down=code=>Number(keys.has(code));
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const camera={pos:[],zoom:1};
-  const spawns=[[0,70,4.5,0],[276,-3,0,.155],[68,412,0,0]];
+  const spawns=[[0,77,4.5,0],[276,-3,0,.155],[68,412,0,0]];
+  const revision='?v=gates';
   let world,building,actor=1,request=0,session=0,site=0,first=false;
   document.body.append(dialog);
   async function unpack(key,load){
-    await load('walk/'+key+'.js');
+    await load('walk/'+key+'.js'+(key==='world'?revision:''));
     const raw=assets[key];
     const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(raw.data) :
       Uint8Array.from(atob(raw.data),c=>c.charCodeAt(0));
@@ -53,7 +54,7 @@
     return {...raw,buffer:await new Response(stream).arrayBuffer()};
   }
   async function build(renderer,load){
-    const [data]=await Promise.all([unpack('world',load),load('world.js'),load('walk/names.js')]);
+    const [data]=await Promise.all([unpack('world',load),load('world.js'+revision),load('walk/names.js'+revision)]);
     world=renderer.createGame(context=>window.createWalkWorld(context,data));
     delete assets.world;
   }
@@ -78,7 +79,7 @@
   function view(value){
     first=value;
     views.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===Number(!first))));
-    camera.pitch=first ? -.08 : site===0 ? .065 : -.04;
+    camera.pitch=first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
   }
   function ground(x,y,z){
     const top=z+.48;
@@ -99,7 +100,7 @@
     const a=down('KeyD')-down('KeyA'),b=down('KeyW')-down('KeyS');
     const c=down('ArrowUp')-down('ArrowDown');
     const boost=down('ShiftLeft')||down('ShiftRight');
-    const stride=dt*(boost?16:5.4);
+    const stride=dt*(boost?21:7.5);
     const p=world.pos,dir=camera.yaw;
     const length=Math.hypot(a,b,c);
     let dx=0,dy=0,dz=0,arriving=false;
@@ -138,7 +139,7 @@
       if(p[2]<=floor+.001&&!world.goal)flying=false;
       falling=!flying&&p[2]>floor+.001;
       if(dx||dy)world.heading=Math.atan2(dx,dy);
-      world.phase+=dt*(boost?16:10);
+      world.phase+=dt*(boost?19:12);
     }else{
       if(falling){
         const floor=ground(...p);
@@ -179,6 +180,7 @@
     let frame,last=0,time=2,drag;
     function reset(){keys.clear();drag=null;if(world)world.goal=null;}
     function toggle(){
+      if(world)world.night=night;
       light.textContent=night?'☾ 夜晚':'☀ 白天';
       light.setAttribute('aria-label',night?'切换至白天':'切换至夜晚');
     }
@@ -204,6 +206,7 @@
       building??=build(renderer,load).catch(error=>{building=null;throw error;});
       await building;
       if(!active())return;
+      world.night=night;
       if(!select.length)assets.names.names.forEach((name,i)=>select.add(new Option(name,i+1)));
       select.value=String(actor);
       travel(site);
@@ -211,7 +214,10 @@
       if(!active())return;
       dialog.classList.remove('loading');
       on(select,'change',()=>{change(Number(select.value),canvas,load);canvas.focus();});
-      on(light,'click',()=>{night=1-night;toggle();});
+      on(light,'click',()=>{
+        night=1-night;toggle();
+        if(!first&&site===0&&camera.pitch===(night?-.025:.065))view(false);
+      });
       views.forEach((b,i)=>on(b,'click',()=>view(i===0)));
       sites.forEach((b,i)=>on(b,'click',()=>travel(i)));
       on(window,'blur',reset);

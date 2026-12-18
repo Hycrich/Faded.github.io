@@ -56,13 +56,86 @@ def catalog():
         if path.suffix.lower() in ('.fbx', '.glb'):
             number, name = path.stem.split('-', 1)
             names[int(number)] = name
-    save('names', dict(names=[names[i] for i in range(1, 32)],
-                       screen=(version/'eyes.glsl').read_text(encoding='utf8')), b'')
+    zones = []
+    for line in (work/'objects.txt').read_text(encoding='utf8').splitlines():
+        if '_Zone MARS_Audience' in line:
+            x, y, _, u, v, _ = map(float, line.split()[-6:])
+            zones.append([x, y, u, v])
+    def effect(name):
+        source = (version/name).read_text(encoding='utf-8-sig')
+        return source.replace('in vec3 base;', 'layout(location=0) in vec3 base;').replace(
+            'vp*vec4(p,1.)', 'project(p)').replace('vp*vec4(p,1)', 'project(p)')
+    save('names', dict(names=[names[i] for i in range(1, 32)], zones=zones,
+                       screen=effect('eyes.glsl'), ribbon=effect('ribbons.vert'),
+                       paper=effect('confetti.vert')), b'')
+
+
+def gate():
+    """Raised copperwork spanning the two central prism faces."""
+    metal = (.39,.154,.078,0)
+    edge = (.66,.34,.18,0)
+    verdigris = (.025,.067,.069,0)
+    stone = (.235,.103,.065,0)
+    recess = (.045,.026,.026,0)
+    panels = []
+    for side in (-1,1):
+        def quad(a,b,c,d,mat):
+            panels.extend((side*x,139-depth,z,*mat) for x,z,depth in (a,b,c,a,c,d))
+        def strip(path, width, depth, mat):
+            path = np.asarray(path)
+            tangent = np.gradient(path, axis=0)
+            offset = tangent[:, ::-1]*[-1,1]*width*.5/np.linalg.norm(tangent,axis=1)[:,None]
+            for i in range(len(path)-1):
+                a,b = path[i:i+2]-offset[i:i+2]
+                c,d = path[i:i+2]+offset[i:i+2]
+                quad((*a,depth),(*b,depth),(*d,depth),(*c,depth),mat)
+                for p,q in ((a,b),(d,c)):
+                    quad((*p,depth),(*q,depth),(*q,0),(*p,0),stone)
+        def bar(x,z,u,v,width,depth,mat=metal):
+            strip([(x,z),(u,v)],width,depth,mat)
+        def curve(points):
+            a,b,c,d=np.array(points)
+            t=np.linspace(0,1,25)[:,None]
+            return (1-t)**3*a+3*t*(1-t)**2*b+3*t*t*(1-t)*c+t**3*d
+        # Pointed arch, curved shoulders and two separate door leaves.
+        outline=np.vstack((curve([(0,35.6),(6.2,32.6),(10.8,26.8),(9.25,21.1)]),
+                           curve([(9.25,21.1),(8.4,17.5),(5.4,15.5),(0,15.9)])[1:]))
+        def path(scale):
+            return (outline-[0,24.3])*scale+[.075,24.3]
+        for radius,width,depth,mat in ((.91,1.58,.22,verdigris),(.994,.36,.57,metal),
+                                       (.984,.07,.6,edge),(.834,.35,.54,metal),
+                                       (.77,.16,.39,edge),(.66,.92,.23,verdigris),
+                                       (.70,.29,.48,metal),(.61,.2,.44,edge),
+                                       (.31,.66,.27,verdigris),(.35,.18,.55,edge),(.27,.19,.49,metal)):
+            strip(path(radius),width,depth,mat)
+        for j in range(2,48,3):
+            bar(*path(.84)[j],*path(.99)[j],.16,.49,edge)
+            bar(*path(.61)[j],*path(.70)[j],.1,.46)
+            if j%2:
+                bar(*path(.28)[j],*path(.39)[j],.12,.6)
+        bar(.23,7.7,.23,35.5,.32,.35)
+        bar(11.47,7.7,11.47,35.6,.82,.61,stone)
+        bar(.09,8.2,10.8,13.2,.52,.34)
+        bar(3,13.4,3,16.7,1.13,.56)
+        bar(3,13.7,3,16.5,.31,.58,recess)
+        for j in range(7):
+            x=7.1+.53*j
+            z=18.6-j*.68
+            bar(x,9,x,z,.61,.23,stone)
+            bar(x-.31,z,x+.31,z,.17,.42,edge)
+        for x in (6.1,10.15):
+            for z,h in ((9.8,2.1),(30,1.7)):
+                arch=curve([(x-1,z),(x-1,z+h),(x-.9,z+h),(x,z+h+1.4)])
+                strip(np.vstack((arch,arch[-2::-1]*[-1,1]+[2*x,0])),.29,.48,metal)
+                bar(x,z,x,z+h,1.6,.22,recess)
+    return np.array(panels,'f')
 
 
 def stage():
     v = np.load(work / 'venue.npy')
     colors = np.empty((len(v), 4), 'f')
+    mechanical = np.zeros(len(v), bool)
+    day = [gate()]
     n = 0
     for line in (work / 'objects.txt').read_text(encoding='utf8').splitlines():
         row = line.split()
@@ -78,6 +151,10 @@ def stage():
         n = end
         if not len(p):
             continue
+        if name == 'PH_Satellite_Accurate_Logo_Ribbons':
+            logo = p.copy()
+            logo -= (p.max(0)+p.min(0))/2
+            logo /= np.ptp(p[:,0])
         color[:] = (.09, .094, .13, 0)
         mat = material.removeprefix('MARS_MAT_')
         palette = {'turf_a': (.16,.32,.17), 'turf_b': (.21,.39,.21), 'aisle': (.28,.28,.31),
@@ -91,13 +168,25 @@ def stage():
         if 'LED' in name or 'Rim' in name or 'Radial_Lights' in name or mat == 'fixture_lens':
             color[:] = (1,.23,.055,1.5)
         if i >= 0:
+            mechanical[n-len(p):n] = True
+            # Keep the original folded wings and the four side window reliefs.
+            if (name.startswith('PH_Mechanical_') and 'LED' not in name or
+                    name.startswith('PH_Relief_') and i not in (3,4)):
+                copper = (.44,.207,.107,0)
+                if 'Prism' in name:
+                    copper = (.165,.072,.05,0) if i in (3,4) else (.065,.051,.052,0)
+                if 'Inset' in name:
+                    copper = (.012,.025,.031,0)
+                day.append(np.column_stack((p,np.tile(copper,(len(p),1)))))
             pivot = [centres[i], 142.5]
             if '_LED_Face_' in name and front(i, p[:, :2]):
                 p[:, :2] = extend(i, p[:, :2])
                 color[:, 3] = -1
             p[:, :2] = (p[:, :2]-pivot) @ R(i).T + pivot
     assert n == len(v)
-    return np.column_stack((v[802*3:, :3], colors[802*3:]))
+    geometry = np.column_stack((v[:, :3], colors))
+    return (geometry[802*3:][~mechanical[802*3:]], np.vstack(day), geometry[mechanical],
+            np.column_stack((logo,np.zeros((len(logo),4)))))
 
 
 def world():
@@ -140,7 +229,11 @@ def world():
     for start in range(0,len(raw),1500000):
         r = raw[start:start+1500000]
         split(np.column_stack((r['f0'],r['f1'])))
-    split(stage(), 1)
+    shared, day, night, logo = stage()
+    split(shared, 1)
+    split(day, 2)
+    split(night, 3)
+    pack(logo, 4, 1/16384)
     carousel = np.load(work/'carousel.npy')
     for i in np.unique(carousel[:, 7]):
         split(carousel[carousel[:, 7]==i,:7], int(i)+10)
