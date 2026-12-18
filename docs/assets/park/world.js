@@ -252,12 +252,17 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       color=vec4(dye*(.8+.36*key)*mix(vec3(1.),vec3(.91,.85,.96),night)
         +rim*mix(vec3(.17),.49*hue+vec3(.03),night),1.);
     }`);
-  let model;
-  function setModel(m,bitmap){
-    if(model){
+  // Share one set of GPU buffers between players wearing the same costume.
+  const models=new Map();
+  function releaseUnused(){
+    const used=new Set([world.actor,...Array.from(world.peers.values(),p=>p.actor)]);
+    for(const [id,model] of models)if(!used.has(id)){
       gl.deleteVertexArray(model.vao);gl.deleteTexture(model.texture);
       gl.deleteBuffer(model.vbo);gl.deleteBuffer(model.ibo);
+      models.delete(id);
     }
+  }
+  function setModel(id,m,bitmap){
     const vao=gl.createVertexArray();gl.bindVertexArray(vao);
     const vbo=upload(gl.ARRAY_BUFFER,new Uint8Array(m.buffer,0,m.count*24));
     const ibo=upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(m.buffer,m.count*24,m.size));
@@ -268,17 +273,19 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
     gl.generateMipmap(gl.TEXTURE_2D);
-    model={vao,vbo,ibo,texture,joints:m.joints,size:m.size,scale:1.85/(m.height-m.bottom),bottom:m.bottom};
+    models.set(id,{vao,vbo,ibo,texture,joints:m.joints,size:m.size,scale:1.85/(m.height-m.bottom),bottom:m.bottom});
     gl.bindVertexArray(null);
   }
   // Hierarchical rotations around the exported rest-pose bone heads.
-  function character(pos,heading,stride,swing){
-    const {joints,scale,bottom,texture,vao,size}=model;
+  function character({actor:id,pos,heading,phase,speed,wave}){
+    const {joints,scale,bottom,texture,vao,size}=models.get(id);
+    const stride=Math.sin(phase)*speed,swing=Math.cos(phase)*speed;
     const matrices=new Float32Array(joints.length*16);
     const angles=[],ys=[],zs=[];
     joints.forEach(([parent,,y,z],i)=>{
       let a=0;
       if(i===3||i===6)a=(i===3?-1:1)*stride*.51;
+      if(i===3&&wave)a=-wave;
       if(i===9||i===12)a=(i===9?1:-1)*stride*.72;
       if(i===10||i===13)a=-Math.max(0,(i===10?-1:1)*swing)*.67;
       const pc=Math.cos(angles[parent]||0),ps=Math.sin(angles[parent]||0);
@@ -445,7 +452,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   function draw({use,cam,forward,right,up,lens,height,night,time}){
     world.time=time;
     const aerial=cam.aerial||0;
-    const {pos,heading,phase,speed,first,goal}=world;
+    const {pos,first,goal}=world;
     use(land);gl.bindVertexArray(mesh);
     gl.uniform1f(land.u.aerial,aerial);
     gl.uniform3fv(land.u.player,pos);
@@ -465,9 +472,15 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
     }
-    if(!first&&model&&cam.distance>1){
+    if(world.peers.size||(!first&&models.has(world.actor)&&cam.distance>1)){
       use(actor);gl.uniform3fv(actor.u.hue,hue);
-      character(pos,heading,Math.sin(phase)*speed,Math.cos(phase)*speed);
+      if(!first&&models.has(world.actor)&&cam.distance>1)character(world);
+      for(const peer of world.peers.values()){
+        const d=Math.hypot(...peer.pos.map((v,i)=>v-cam.pos[i]));
+        const clear=Math.hypot(peer.pos[0]-cam.pos[0],peer.pos[1]-cam.pos[1])>.55||
+          cam.pos[2]<peer.pos[2]||cam.pos[2]>peer.pos[2]+1.95;
+        if(d<120&&clear&&models.has(peer.actor))character(peer);
+      }
     }
     if(night){
       if(Math.hypot(cam.pos[0],cam.pos[1]-42)<320)concert(use,time,height,hue);
@@ -493,6 +506,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
     gl.bindVertexArray(null);
   }
-  const world={draw,ray,setModel,phase:0,speed:0,first:false,goal:null,time:2};
+  const world={draw,ray,setModel,hasModel:id=>models.has(id),releaseUnused,peers:new Map(),
+    phase:0,speed:0,first:false,goal:null,time:2};
   return world;
 };

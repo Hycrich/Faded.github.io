@@ -86,7 +86,7 @@
     const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return {...raw,buffer:await new Response(stream).arrayBuffer()};
   }
-  window.loadWalkAssets=load=>Promise.all([load('walk/world.js'+revision),load('world.js?v=flight'),load('walk/names.js'+revision)]);
+  window.loadWalkAssets=load=>Promise.all([load('walk/world.js'+revision),load('world.js?v=company'),load('walk/names.js'+revision)]);
   window.prepareWalk=async (renderer,load)=>{
     const data=await unpack('world',load);
     world=renderer.createGame(context=>window.createWalkWorld(context,data));
@@ -101,18 +101,30 @@
     world.night=0;world.first=true;world.goal=null;world.pos=[0,0,-500];
     renderer.draw(overview(canvas),0,2,false,false,null,0,world);
   };
+  const pending=new Map();
+  function ensureModel(id,load){
+    if(world.hasModel(id))return;
+    if(pending.has(id))return pending.get(id);
+    const task=(async()=>{
+      const m=await unpack(id,load);
+      const texture=new Blob([new Uint8Array(m.buffer,m.count*24+m.size*4)],{type:'image/webp'});
+      const bitmap=await createImageBitmap(texture,{imageOrientation:'flipY'});
+      try{world.setModel(id,m,bitmap);}finally{bitmap.close();}
+    })().finally(()=>pending.delete(id));
+    pending.set(id,task);
+    return task;
+  }
   async function change(id,load){
     const serial=++request;
     status.textContent='正在加载角色…';
     try{
-      const m=await unpack(id,load);
-      const texture=new Blob([new Uint8Array(m.buffer,m.count*24+m.size*4)],{type:'image/webp'});
-      const bitmap=await createImageBitmap(texture,{imageOrientation:'flipY'});
-      if(serial!==request){bitmap.close();return;}
-      world.setModel(m,bitmap);bitmap.close();
+      await ensureModel(id,load);
+      if(serial!==request){world.releaseUnused();return;}
+      world.actor=id;
       picker.querySelector('img').src=thumbnail(id);
       picker.querySelector('b').textContent=assets.names.names[id-1];
       actor=id;status.textContent='';
+      world.releaseUnused();
     }catch(error){
       if(serial!==request)return;
       console.error(error);
@@ -238,8 +250,32 @@
     const controller=new AbortController();
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal});
     const active=()=>current===session&&dialog.open;
-    let frame,last=0,time=2,drag,flightStart,flightTime=0,entering=true;
+    let frame,last=0,time=2,drag,flightStart,flightTime=0,entering=true,company;
     function reset(){keys.clear();drag=null;if(world)world.goal=null;}
+    function meet(peer,separate=false){
+      const [x,y,z]=peer.pos;
+      const spacing=separate?1.3:2.3;
+      // Choose a clear spot on the same platform and turn toward the other player.
+      for(let k=0;k<12;k++){
+        const angle=peer.heading+Math.PI*k/6;
+        const dx=Math.cos(angle),dy=-Math.sin(angle);
+        const tx=x+dx*spacing,ty=y+dy*spacing;
+        if(tx< -345||tx>490||ty< -385||ty>610)continue;
+        if(world.ray([x,y,z+.58],[dx,dy,0],spacing+.3)<spacing+.3)continue;
+        if([...world.peers.values()].some(p=>Math.hypot(p.pos[0]-tx,p.pos[1]-ty,p.pos[2]-z)<1.2))continue;
+        const floor=ground(tx,ty,z);
+        const air=z-ground(x,y,z)>.48;
+        if(!air&&Math.abs(floor-z)>.48)continue;
+        reset();falling=false;flying=air;
+        world.pos=[tx,ty,air?Math.max(z,floor):floor];
+        if(!separate){
+          camera.yaw=world.heading=Math.atan2(-dx,-dy);
+          site=peer.site;choose(sites,site);view(first);
+        }
+        return true;
+      }
+      return false;
+    }
     function toggle(){
       if(world)world.night=night;
       light.textContent=night?'☾ 夜晚':'☀ 白天';
@@ -257,7 +293,10 @@
       if(entering&&progress>=1){
         entering=false;dialog.classList.remove('flying');
       }
-      if(!entering)steer(dt);
+      if(!entering){
+        steer(dt);
+        company?.update(camera,dt);
+      }
       if(!motion.matches)time+=dt;
       renderer.draw(entering?flyIn(canvas,progress):camera,night,time,false,!motion.matches,null,time,world);
       frame=requestAnimationFrame(tick);
@@ -275,6 +314,20 @@
     async function start(){
       world.night=night;
       first=false;travel(0);steer(0);
+      const online=home.querySelector('.park-online input');
+      if(online?.checked){
+        import(new URL('company.js?v=1',base)).then(({joinPark})=>{
+          if(!active())return;
+          company=joinPark({dialog,world,meet,on,online,thumbnail,names:assets.names.names,
+            model:id=>ensureModel(id,load),site:()=>site});
+        }).catch(error=>{
+          console.warn('同行连接不可用',error);
+          if(active()){
+            status.textContent='暂时无法联机，已进入单人漫游';
+            setTimeout(()=>{if(active()&&status.textContent.includes('联机'))status.textContent='';},4000);
+          }
+        });
+      }
       // Fetch the model during the flight so the camera can leave the overview immediately.
       if(!picker.querySelector('b').textContent)change(actor,load);
       if(!active())return;
@@ -300,6 +353,7 @@
       views.forEach((b,i)=>on(b,'click',()=>view(i===0)));
       sites.forEach((b,i)=>on(b,'click',()=>travel(i)));
       on(window,'blur',reset);
+      on(window,'pagehide',()=>{company?.close();company=null;});
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
         if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -337,6 +391,8 @@
       await closed;
     }finally{
       ++session;++request;controller.abort();cancelAnimationFrame(frame);reset();
+      company?.close();
+      world.releaseUnused();
       if(gallery.open)gallery.close();
       canvas.classList.remove('walk-scene');home.prepend(canvas);
     }

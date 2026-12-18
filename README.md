@@ -77,7 +77,15 @@ python -m mkdocs serve
 
 首页展示白天的园区全景。点击「进入漫游」后镜头降到主舞台，开启系统的减少动态效果选项可跳过运镜。左下角打开角色图鉴，右下角切换第一或第三人称。顶部可切换昼夜或直接前往主舞台、乌托邦和火星营地。WASD 移动，左右方向键转头，上下方向键抬头和低头，按住空格再按上下方向键升降，按住 Shift 加速。拖动画面环顾，单击场景后角色沿直线前往落点，手动移动会取消目标。按 Esc 关闭角色图鉴或退出漫游。
 
-首页和游戏共用三场地模型，加载期间显示 `overview.webp`。角色图鉴使用 `cast/` 下的全身预览，选中后才加载对应的可操控模型。游戏控制逻辑在 `docs/assets/park/game.js`，场景和角色渲染在同目录的 `world.js`。发布使用 `walk/` 内已生成的静态资源，无需在服务器安装 Blender。
+首页和游戏共用三场地模型，加载期间显示 `overview.webp`。角色图鉴使用 `cast/` 下的全身预览，按需加载自己和同伴的角色模型。游戏控制逻辑在 `docs/assets/park/game.js`，场景和角色渲染在同目录的 `world.js`。发布使用 `walk/` 内已生成的静态资源，无需在服务器安装 Blender。
+
+#### 多人同行
+
+进入前可以取消勾选「多人同行」。多人模式下，左上角的「同行」显示当前已连接人数（含自己），展开后可查看同伴所在区域、距离，点击「会合」移到对方身边。挥手和比心会在角色头顶短暂显示。昼夜和视角由每位玩家独立控制。
+
+`company.js` 使用 [Trystero](https://github.com/dmotz/trystero) 的公共 Nostr 信令和 WebRTC 数据通道，公开房间设为最多 12 人。进入多人模式才连接，使用临时身份，仅同步角色编号、位置、动作和场地区域。点对点连接可能向对方暴露公网 IP。离场或切换单人会离开房间。需要 HTTPS 或本机 localhost，未配置 TURN，部分防火墙或网络环境下可能无法互联，此时仍可单人游玩。
+
+本地分发的 `trystero.js` 由 trystero 0.27.0（@noble/secp256k1 3.3.0）打包，许可证见同目录 `trystero.LICENSE.txt`。重新生成时，在临时 npm 项目中安装上述依赖，创建只含 `export {joinRoom,getRelaySockets} from "trystero"` 的 index.js，执行 `npx esbuild@0.25.12 index.js --bundle --format=esm --minify --outfile=trystero.js`。
 
 若要从演出工程重新生成资源，请在装有 NumPy 和 Pillow 的环境中运行 `python -B tools/export_walk.py "向阳而生/Show/V14"`，将路径换成本地实际目录。导出读取 V14 的 `work`、`cast`、配套 Python 模块、屏幕着色器和项目根目录下的「角色建模」文件名。更新 Blender 模型后需先用演出工程更新对应的渲染缓存。
 

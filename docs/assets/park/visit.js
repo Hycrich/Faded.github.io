@@ -262,7 +262,7 @@
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
     const assets=[load('renderer.js?v=flight'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
-    if(!coastal)assets.push(load('game.js?v=flight').then(()=>window.loadWalkAssets(load)));
+    if(!coastal)assets.push(load('game.js?v=company').then(()=>window.loadWalkAssets(load)));
     Promise.all(assets).then(async()=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark);
       if(!coastal)await window.prepareWalk(renderer,load);
