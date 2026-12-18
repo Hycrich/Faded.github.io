@@ -77,3 +77,77 @@ body.is-home .md-content__inner::before { display: none; }
 }
 
 .park-visit:not([data-input="panel-touch"]) .park-pad :is([data-move="ArrowLeft"],[data-move="ArrowRight"]) { display: none; }
+
+/* The game lives in the top layer so page navigation and scrolling stay outside it. */
+html:has(.sun-walk[open]) { overflow: hidden; }
+.sun-walk {
+  --ink: #16182eeb; --sun: #ffcf67; --paper: #fff8e6;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; overflow: hidden; border: 0; color: var(--paper); background: #151a30;
+  font: 15px/1.35 var(--font-latin), "Microsoft YaHei", sans-serif; user-select: none;
+}
+.sun-walk .walk-scene { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; outline: none; }
+.sun-walk::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(#10132591,transparent 18%,transparent 79%,#10132599);
+}
+.sun-walk button,.sun-walk select { cursor: pointer; font: inherit; color: inherit; }
+.sun-walk button { background: transparent; border: 0; border-radius: 26px; padding: 10px 17px; white-space: nowrap; }
+.sun-walk button:hover { background: #ffffff22; }
+.sun-walk button[aria-pressed="true"],.walk-touch button:active { background: var(--sun); color: #282039; font-weight: 700; }
+.sun-walk :is(button,select):focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.walk-bar,.walk-bottom,.walk-touch {
+  position: absolute; z-index: 1; left: 3%; right: 3%; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; pointer-events: none;
+}
+.walk-bar { top: max(20px,env(safe-area-inset-top)); }
+.walk-bar strong { display: flex; align-items: center; gap: 10px; font: 700 26px/1.2 "Songti SC",SimSun,serif; letter-spacing: .09em; text-shadow: 0 1px 6px #191028; }
+.walk-bar svg { width: 34px; fill: var(--sun); }
+.walk-bar nav,.walk-view,.walk-tools,.walk-bottom label,.walk-touch div {
+  display: flex; align-items: center; background: var(--ink); border: 1px solid #ffffff40;
+  padding: 4px; border-radius: 32px; pointer-events: auto;
+}
+.walk-bar nav { position: absolute; left: 50%; transform: translateX(-50%); }
+.walk-light { color: var(--sun) !important; }
+.walk-bottom { bottom: max(24px,env(safe-area-inset-bottom)); }
+.walk-bottom label { gap: 10px; padding-right: 16px; }
+.walk-bottom canvas { width: 52px; height: 52px; border-radius: 50%; background: #754238; }
+.walk-bottom label span { color: #f3cf90; font-size: 12px; }
+.walk-bottom select { display: block; width: 165px; color: var(--paper); font-size: 15px; border: 0; background: transparent; }
+.walk-bottom option { background: #19192f; color: white; }
+.walk-help { display: flex; flex-wrap: wrap; justify-content: center; font-size: 13px; gap: 7px 14px; text-shadow: 0 1px 3px black; }
+.walk-help span { white-space: nowrap; }
+.walk-help kbd { color: var(--paper); font: 600 13px system-ui; background: #151a3099; padding: 2px 5px; border-radius: 5px; border: 1px solid #ffffff75; }
+.walk-status { position: absolute; z-index: 2; left: 50%; top: 24%; transform: translate(-50%,-50%); background: var(--ink); border-radius: 20px; padding: 10px 20px; width: max-content; max-width: 90%; }
+.walk-status:empty,.walk-touch,.sun-walk.loading :is(.walk-bottom,nav,.walk-light,.walk-touch) { display: none; }
+.sun-walk.loading .walk-status { top: 50%; }
+.sun-walk.loading .walk-scene { opacity: .46; }
+@media(pointer:coarse) {
+  .walk-touch { display: flex; bottom: 96px; }
+  .walk-touch div { display: grid; border-radius: 22px; }
+  .walk-touch div:first-child { grid-template-columns: repeat(3,46px); }
+  .walk-touch button { touch-action: none; padding: 0; width: 46px; height: 46px; }
+  .walk-help { display: none; }
+}
+@media(max-width:780px) {
+  .walk-bar strong { font-size: 20px; }
+  .walk-bar nav { top: 55px; }
+  .walk-help { display: none; }
+  .sun-walk button { font-size: 13px; padding: 9px 10px; }
+  .walk-touch button { padding: 0; }
+  .walk-bottom { gap: 4px; bottom: max(12px,env(safe-area-inset-bottom)); }
+  .walk-bottom label { padding-right: 6px; gap: 5px; }
+  .walk-bottom canvas { width: 39px; height: 39px; }
+  .walk-bottom select { width: min(33vw,156px); font-size: 13px; }
+}
+@media(max-width:365px) {
+  .walk-view button { padding: 9px 5px; }
+  .walk-bottom canvas { width: 30px; height: 30px; }
+}
+@media(max-height:480px) {
+  .walk-bar { top: 8px; }
+  .walk-bar strong { visibility: hidden; }
+  .walk-bar nav { top: 0; left: 0; transform: none; }
+  .walk-bottom { bottom: 6px; }
+  .walk-touch { bottom: 75px; }
+}

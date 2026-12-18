@@ -652,7 +652,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     }
     return false;
   }
-  function draw(cam,night,time,sunrise=false,animated=true,look=null,droneTime=0) {
+  function draw(cam,night,time,sunrise=false,animated=true,look=null,droneTime=0,game=null) {
     const scale=Math.min(devicePixelRatio,1.4,1500/canvas.clientWidth);
     const width=Math.max(1,Math.round(canvas.clientWidth*scale)),height=Math.max(1,Math.round(canvas.clientHeight*scale));
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -678,15 +678,19 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     }
     gl.viewport(0,0,width,height);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
     use(sky);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
-    use(surface);gl.bindTexture(gl.TEXTURE_2D,shadow);gl.bindVertexArray(mesh);
-    for(const [start,count,x,y,z,r] of night ? nightBatches : dayBatches){
-      const dx=x-cam.pos[0],dy=y-cam.pos[1],dz=z-cam.pos[2];
-      const distance=dx*forward[0]+dy*forward[1]+dz*sp;
-      if(distance < -r || Math.abs(dx*c-dy*s)*lens[0]>distance+r*Math.hypot(1,lens[0]))continue;
-      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
+    if(game){
+      game.draw({use,cam,forward,right,up,lens,height,night,time});
+    }else{
+      use(surface);gl.bindTexture(gl.TEXTURE_2D,shadow);gl.bindVertexArray(mesh);
+      for(const [start,count,x,y,z,r] of night ? nightBatches : dayBatches){
+        const dx=x-cam.pos[0],dy=y-cam.pos[1],dz=z-cam.pos[2];
+        const distance=dx*forward[0]+dy*forward[1]+dz*sp;
+        if(distance < -r || Math.abs(dx*c-dy*s)*lens[0]>distance+r*Math.hypot(1,lens[0]))continue;
+        gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
+      }
     }
     gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.depthMask(false);
-    if(night && drones)drawDrones(droneTime,animated,height,use);
+    if(night && drones && !game)drawDrones(droneTime,animated,height,use);
     if(night || coastal || look){
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(beam);
       gl.bindVertexArray(fixtures);
@@ -705,5 +709,5 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? (look?.slot==='haikou' ? 'haikou' : 'fireworks') : null),time,height,use,look);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  return {draw,blocked};
+  return {draw,blocked, createGame: factory => factory({gl,program,camera})};
 };

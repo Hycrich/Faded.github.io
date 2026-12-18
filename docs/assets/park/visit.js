@@ -6,7 +6,7 @@
       const script = document.createElement('script');
       script.src = new URL(name, base);
       script.onload = resolve;
-      script.onerror = reject;
+      script.onerror = error => { scripts.delete(name); reject(error); };
       document.head.append(script);
     }));
     return scripts.get(name);
@@ -39,7 +39,8 @@
     let cameraTransition=null, requestingLock=false;
     let renderer, walking=false, visible=false, frame=0, last=0, time=2, droneTime=0;
     let drag=null, dragX=0, dragY=0;
-    const playing = () => visible && !document.hidden;
+    let gaming=false;
+    const playing = () => visible && !document.hidden && !gaming;
     const night = () => {
       if (park.dataset.scene === 'sunrise') return 0;
       return shell.dataset.theme === 'dark' ? 1 : 0;
@@ -50,6 +51,7 @@
       return {...nightOverview,zoom};
     }
     function render(){
+      if(gaming)return;
       if(!coastal && !walking && !cameraTransition){
         const view=mainOverview();
         Object.assign(cam,{...view,pos:[...view.pos],zoom:view.zoom??1});
@@ -121,8 +123,22 @@
       requestingLock=false;
       beginKeyboardWalk();
     }
-    function requestWalk(e){
+    async function requestWalk(e){
       if(!renderer || walking || requestingLock)return;
+      if(!coastal && !park.closest('.concert-detail')){
+        if(gaming)return;
+        gaming=true;
+        try{
+          await load('game.js');
+          await window.walkGame({canvas,renderer,load,night:night(),motion});
+        }catch(error){
+          console.error(error);
+          message.textContent='漫游加载失败，请重新进入。';
+        }finally{
+          gaming=false;render();wake();enter.focus({preventScroll:true});
+        }
+        return;
+      }
       const touch=e.pointerType==='touch' || (!e.pointerType && coarse.matches);
       if (park.closest('.concert-detail')) {
         if (touch) {
@@ -247,7 +263,7 @@
       enter.hidden=true;if(coastal){message.textContent='当前显示场馆静态预览';return;}message.textContent='当前显示园区静态预览，可向下浏览演出视频。';
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
-    const assets=[load('renderer.js?v=night-show'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
+    const assets=[load('renderer.js?v=v14'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
     if(!coastal)assets.push(load('drone-formations.js'));
     Promise.all(assets).then(async()=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark,
