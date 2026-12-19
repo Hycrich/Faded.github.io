@@ -49,18 +49,21 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   let solid=groups.filter(g=>g.kind!==-1&&g.kind!==4);
   const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
   function ray(origin,dir,limit,foot=false){
-    let [x,y,z]=origin,[u,v,w]=dir;
+    const [ox,oy,oz]=origin,[du,dv,w]=dir;
     const radius=foot ? .18 : 0;
     let hit=limit;
     for(const g of solid){
       if(!visibleAt(g.kind,world.night))continue;
+      // Detailed terrain arrives after the rides. Start every batch in world
+      // space so the previous carousel transform cannot move static surfaces.
+      let x=ox,y=oy,z=oz,u=du,v=dv;
       if(g.kind>=9){
         // Transform the query into the carousel's local frame, including rider bob.
         const a=world.time*.2856,c=Math.cos(a),s=Math.sin(a);
-        x=26+c*(origin[0]-26)+s*(origin[1]-430);
-        y=430-s*(origin[0]-26)+c*(origin[1]-430);
-        z=origin[2]-(g.kind>=10?.27*Math.sin(world.time*2.3562+(g.kind-10)*1.5708):0);
-        u=c*dir[0]+s*dir[1];v=c*dir[1]-s*dir[0];
+        x=26+c*(ox-26)+s*(oy-430);
+        y=430-s*(ox-26)+c*(oy-430);
+        z=oz-(g.kind>=10?.27*Math.sin(world.time*2.3562+(g.kind-10)*1.5708):0);
+        u=c*du+s*dv;v=c*dv-s*du;
       }
       const dx=g.x-x,dy=g.y-y,dz=g.z-z;
       const t=Math.min(hit,Math.max(0,dx*u+dy*v+dz*w));

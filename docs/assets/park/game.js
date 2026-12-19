@@ -78,8 +78,17 @@
   const revision='?v=gates';
   let world,actor=1,request=0,session=0,site=0,first=false;
   document.body.append(dialog);
+  function fetchCharacter(id,load,retry=false){
+    const url='walk/'+id+'.js'+(retry?'?retry=1':'');
+    return load(url,{character:true}).then(()=>{
+      if(!assets[id]?.data)throw Error('Missing character '+id);
+    });
+  }
   async function unpack(key,load){
-    await load('walk/'+key+'.js'+(key==='world'?revision:''));
+    if(!assets[key]?.data){
+      try{await fetchCharacter(key,load);}
+      catch{await fetchCharacter(key,load,true);}
+    }
     const raw=assets[key];
     const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(raw.data) :
       Uint8Array.from(atob(raw.data),c=>c.charCodeAt(0));
@@ -134,8 +143,10 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=stream'),load('walk/names.js'+revision)
+      load('world.js?v=steady'),load('walk/names.js'+revision)
     ]);
+    // Start the default outfit after the arrival download, without blocking entry.
+    if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
     return data;
   };
   window.prepareWalk=(renderer,data)=>{
@@ -174,7 +185,8 @@
     status.textContent='正在加载角色…';
     try{
       await ensureModel(id,load);
-      if(serial!==request){world.releaseUnused();return;}
+      // A new selection may still be awaiting this very same upload.
+      if(serial!==request){queueMicrotask(()=>world.releaseUnused());return;}
       world.actor=id;
       picker.querySelector('img').src=thumbnail(id);
       picker.querySelector('b').textContent=assets.names.names[id-1];
@@ -383,9 +395,13 @@
           }
         });
       }
-      // Fetch the model during the flight so the camera can leave the overview immediately.
-      if(!picker.querySelector('b').textContent)change(actor,load);
-      loadDetail(load);
+      // Keep the larger terrain download behind the player on constrained links.
+      if(world.actor===actor&&world.hasModel(actor))loadDetail(load);
+      else{
+        const startDetail=()=>{if(active())loadDetail(load);};
+        const fallback=setTimeout(startDetail,4000);
+        change(actor,load).then(()=>{clearTimeout(fallback);startDetail();});
+      }
       if(!active())return;
       on(picker,'click',()=>{
         reset();showGroup(category(actor));gallery.showModal();

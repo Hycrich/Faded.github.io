@@ -1,12 +1,23 @@
 (() => {
   const base = new URL('.', document.currentScript.src);
   const scripts = new Map();
-  function load(name) {
+  function load(name,{character=false}={}) {
     if (!scripts.has(name)) scripts.set(name, new Promise((resolve,reject) => {
       const script = document.createElement('script');
       script.src = new URL(name, base);
-      script.onload = resolve;
-      script.onerror = error => { scripts.delete(name); reject(error); };
+      let timer;
+      function fail(){
+        clearTimeout(timer);
+        script.onload=script.onerror=null;
+        script.remove();scripts.delete(name);
+        reject(new Error('Could not load '+name));
+      }
+      if(character){
+        script.fetchPriority='high';
+        timer=setTimeout(fail,25000);
+      }
+      script.onload = () => {clearTimeout(timer);resolve();};
+      script.onerror = fail;
       document.head.append(script);
     }));
     return scripts.get(name);
@@ -288,7 +299,7 @@
       message.textContent=value===100?'正在准备场景…':'正在载入园区 '+value+'%';
     }
     const scene=coastal?load('coastal.js'):
-      load('game.js?v=stream').then(()=>window.loadWalkAssets(load,progress));
+      load('game.js?v=steady').then(()=>window.loadWalkAssets(load,progress));
     Promise.all([load('renderer.js?v=stream'),scene]).then(async([,data])=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark :
         {source:'V14',nozzles:window.walkAssets.world.nozzles,towers:window.walkAssets.world.towers});
