@@ -1,4 +1,5 @@
 """Render Markdown with the archive layout and preserve published entry URLs."""
+import base64
 import re
 from pathlib import Path
 
@@ -14,7 +15,7 @@ SECTIONS = {
 }
 COMPONENT = re.compile(r"<!--\s*component:\s*([a-z][a-z0-9-]*)\s*-->")
 COMPONENT_ASSETS = {
-    "park": ("assets/park/visit.css?v=company", "assets/park/visit.js?v=company"),
+    "park": ("assets/park/visit.css?v=company", "assets/park/visit.js?v=stream"),
     "concert-film": ("assets/concert/film.css", "assets/concert/film.js"),
     "intro": ("assets/introduction/intro.css",),
     "music-room": (
@@ -76,6 +77,14 @@ def on_env(env, config, files):
             encoding="utf-8",
         )
     return env
+
+
+def on_post_build(config):
+    # Browsers restrict fetch on file://. Only direct local previews load these scripts.
+    root = Path(config.site_dir, "assets/park/walk")
+    for name in ("arrival", "detail"):
+        encoded = base64.b64encode((root / f"{name}.bin").read_bytes()).decode("ascii")
+        (root / f"{name}.js").write_text(f'window.walkAssets.{name}="{encoded}";', encoding="ascii")
 
 
 def on_page_context(context, page, config, nav):

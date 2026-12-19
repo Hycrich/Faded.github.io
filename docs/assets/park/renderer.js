@@ -3,14 +3,6 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
   const coastal = park.source.startsWith('paradise_1_0_');
   const gl = canvas.getContext('webgl2', {alpha: false, antialias: true, powerPreference: 'high-performance'});
   if (!gl) throw Error('WebGL2 unavailable');
-  const zipped = Uint8Array.from(atob(park.data), c => c.charCodeAt(0));
-  const buffer = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const [vertices, indices] = new Uint32Array(buffer, 0, 2);
-  const indexStart = 12 + vertices * 10;
-  const packed = new Int16Array(buffer, 12, vertices * 5);
-  const corners = indexStart % 4 === 0 ? new Uint32Array(buffer,indexStart,indices)
-    : new Uint32Array(buffer.slice(indexStart,indexStart+indices*4));
-
   const concertColors = `
     uniform vec3 primaryLight, accentLight, beamA, beamB;
     uniform bool hasConcertLook;
@@ -253,29 +245,42 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     }`);
   const depth = program(shadowPosition+`layout(location=0) in vec3 position;void main(){gl_Position=vec4(sunClip(position/64.),1.);}`, 'void main(){}');
   const mesh = gl.createVertexArray();
-  gl.bindVertexArray(mesh);
   function upload(target, data) {
     const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,gl.STATIC_DRAW);
   }
-  upload(gl.ARRAY_BUFFER,new Uint8Array(buffer,12,vertices*10));
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.SHORT,false,10,0);
-  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,10,6);
-  upload(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(buffer,indexStart,indices*4));
-  const dayBatches=park.batches.filter(batch=>batch[6]!==2);
-  const nightBatches=park.batches.filter(batch=>batch[6]!==1);
-  const shadow = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,shadow);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2048,2048);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-  const target=gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,target);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
-  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-  gl.viewport(0,0,2048,2048); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(depth.handle);
-  for(const [start,count] of dayBatches)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindVertexArray(null);
+  // Only the concert archive and coast use the separate venue mesh.
+  let packed, corners, dayBatches, nightBatches, shadow;
+  async function loadVenue(park) {
+    const zipped = Uint8Array.fromBase64 ? Uint8Array.fromBase64(park.data) : Uint8Array.from(atob(park.data), c => c.charCodeAt(0));
+    const buffer = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const [vertices, indices] = new Uint32Array(buffer, 0, 2);
+    const indexStart = 12 + vertices * 10;
+    packed = new Int16Array(buffer, 12, vertices * 5);
+    corners = indexStart % 4 === 0 ? new Uint32Array(buffer,indexStart,indices)
+      : new Uint32Array(buffer.slice(indexStart,indexStart+indices*4));
+
+    gl.bindVertexArray(mesh);
+    upload(gl.ARRAY_BUFFER,new Uint8Array(buffer,12,vertices*10));
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.SHORT,false,10,0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,10,6);
+    upload(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(buffer,indexStart,indices*4));
+    dayBatches=park.batches.filter(batch=>batch[6]!==2);
+    nightBatches=park.batches.filter(batch=>batch[6]!==1);
+    shadow = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,shadow);
+    gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2048,2048);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    const target=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
+    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+    gl.viewport(0,0,2048,2048); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(depth.handle);
+    for(const [start,count] of dayBatches)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindVertexArray(null);
+  }
+  if(park.data)await loadVenue(park);
 
   const drones = formations.length && program(camera+`
     layout(location=0) in vec2 point;
@@ -723,5 +728,5 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     if(coastal)drawCue(animated && (sunrise ? 'foil' : night ? (look?.slot==='haikou' ? 'haikou' : 'fireworks') : null),time,height,use,look);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  return {draw,blocked, createGame: factory => factory({gl,program,camera})};
+  return {draw,blocked,loadVenue, createGame: factory => factory({gl,program,camera})};
 };

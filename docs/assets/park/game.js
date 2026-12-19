@@ -86,12 +86,67 @@
     const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return {...raw,buffer:await new Response(stream).arrayBuffer()};
   }
-  window.loadWalkAssets=load=>Promise.all([load('walk/world.js'+revision),load('world.js?v=company'),load('walk/names.js'+revision)]);
-  window.prepareWalk=async (renderer,load)=>{
-    const data=await unpack('world',load);
-    world=renderer.createGame(context=>window.createWalkWorld(context,data));
-    delete assets.world;
+  async function terrain(key,load,progress){
+    let stream,store;
+    if(location.protocol==='file:'){
+      await load('walk/'+key+'.js');
+      const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(assets[key]):
+        Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0));
+      delete assets[key];
+      stream=new Blob([bytes]).stream();
+    }else{
+      const url=new URL('walk/'+key+'.bin?v='+assets.world[key].version,base);
+      let cache,saved;
+      try{
+        cache=await window.caches?.open('faded-park-v1');
+        saved=await cache?.match(url);
+      }catch{/* Storage may be disabled. A network response works on its own. */}
+      const response=saved||await fetch(url,{priority:progress?'high':'low'});
+      if(!response.ok)throw Error('Park '+key+' HTTP '+response.status);
+      if(!saved&&cache){
+        const copy=response.clone();
+        store=async()=>{
+          await cache.put(url,copy);
+          for(const old of await cache.keys()){
+            const previous=new URL(old.url);
+            if(previous.pathname===url.pathname&&previous.search!==url.search)await cache.delete(old);
+          }
+        };
+      }
+      stream=response.body;
+      if(saved)progress?.(100);
+      else if(progress){
+        let received=0;
+        const size=Number(response.headers.get('content-length'))||assets.world[key].size;
+        stream=stream.pipeThrough(new TransformStream({transform(chunk,out){
+          received+=chunk.byteLength;
+          progress(Math.min(100,Math.floor(received*100/size)));
+          out.enqueue(chunk);
+        }}));
+      }
+    }
+    const buffer=await new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const size=new DataView(buffer).getUint32(0,true);
+    const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)));
+    store?.().catch(()=>{});
+    return {...meta,bytes:new Uint8Array(buffer,4+size)};
+  }
+  window.loadWalkAssets=async (load,progress)=>{
+    const [data]=await Promise.all([
+      load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
+      load('world.js?v=stream'),load('walk/names.js'+revision)
+    ]);
+    return data;
   };
+  window.prepareWalk=(renderer,data)=>{
+    world=renderer.createGame(context=>window.createWalkWorld(context,data));
+  };
+  let detail;
+  function loadDetail(load){
+    detail??=terrain('detail',load).then(data=>world.addDetail(data)).catch(error=>{
+      console.warn('Park detail unavailable',error);detail=null;
+    });
+  }
   function overview(canvas){
     const aspect=canvas.clientWidth/canvas.clientHeight;
     return {pos:[260,-282,228],yaw:-.355,pitch:-.51,zoom:Math.min(1.63,.99*aspect+.31),aerial:1};
@@ -330,6 +385,7 @@
       }
       // Fetch the model during the flight so the camera can leave the overview immediately.
       if(!picker.querySelector('b').textContent)change(actor,load);
+      loadDetail(load);
       if(!active())return;
       on(picker,'click',()=>{
         reset();showGroup(category(actor));gallery.showModal();

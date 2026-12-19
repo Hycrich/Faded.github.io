@@ -1,33 +1,52 @@
 // V14 uses metres, with Z up and the main stage to the north.
 window.createWalkWorld = function ({gl, program, camera}, asset) {
-  const {batches, buffer, flights, lights} = asset;
-  const vertices = batches.reduce((n,b)=>n+b[5],0);
-  const xyz = new Float32Array(vertices*4);
-  const colors = new Uint8Array(xyz.buffer);
-  const faces = new Uint32Array(batches.reduce((n,b)=>n+b[6],0));
-  let offset=0, vertex=0, start=0;
-  const groups=batches.map(([kind,x,y,z,step,n,count])=>{
-    const pos = new Int16Array(buffer,offset,n*5);
-    const rgba = new Uint8Array(buffer,offset,n*10);
-    let radius=0;
-    for(let i=0;i<n;i++){
-      const j=4*(vertex+i), a=pos[i*5]*step,b=pos[i*5+1]*step,c=pos[i*5+2]*step;
-      xyz[j]=x+a;xyz[j+1]=y+b;xyz[j+2]=z+c;
-      radius=Math.max(radius,a*a+b*b+c*c);
-      for(let k=0;k<4;k++)colors[4*j+12+k]=rgba[i*10+6+k];
+  const {batches,flights,lights,extra}=asset;
+  const vertices=batches.reduce((n,b)=>n+b[5],0)+extra[1];
+  const xyz=new Float32Array(vertices*4);
+  const colors=new Uint8Array(xyz.buffer);
+  const faces=new Uint32Array(batches.reduce((n,b)=>n+b[6],0)+extra[2]);
+  let vertex=0,start=0,detailed=false;
+  // Reverse the byte-lane and signed delta encoding from tools/pack_walk.py.
+  function append({batches,bytes}){
+    let offset=0;
+    function decode(count,width){
+      const out=new Uint16Array(count*width);
+      for(let lane=0;lane<width;lane++){
+        let value=0;
+        for(let i=0,j=lane;i<count;i++,j+=width){
+          const code=bytes[offset+i]|(bytes[offset+count+i]<<8);
+          value+=(code>>>1)^-(code&1);
+          out[j]=value;
+        }
+        offset+=2*count;
+      }
+      return out;
     }
-    offset+=n*10;
-    const ids=new Uint16Array(buffer,offset,count);
-    for(let i=0;i<count;i++)faces[start+i]=vertex+ids[i];
-    const group={kind,start,count,x,y,z,r:Math.sqrt(radius)};
-    vertex+=n;start+=count;offset+=count*2;
-    return group;
-  });
-
+    const data=decode(batches.reduce((n,b)=>n+b[5],0),5);
+    const pos=new Int16Array(data.buffer),rgba=new Uint8Array(data.buffer);
+    const ids=decode(batches.reduce((n,b)=>n+b[6],0),1);
+    let p=0,index=0;
+    const groups=batches.map(([kind,x,y,z,step,n,count])=>{
+      let radius=0;
+      for(let i=0;i<n;i++,p++){
+        const j=4*(vertex+i),a=pos[p*5]*step,b=pos[p*5+1]*step,c=pos[p*5+2]*step;
+        xyz[j]=x+a;xyz[j+1]=y+b;xyz[j+2]=z+c;
+        radius=Math.max(radius,a*a+b*b+c*c);
+        for(let k=0;k<4;k++)colors[4*j+12+k]=rgba[p*10+6+k];
+      }
+      for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
+      const group={kind,start,count,x,y,z,r:Math.sqrt(radius)};
+      vertex+=n;start+=count;
+      return group;
+    });
+    return {groups,tail:bytes.slice(offset).buffer};
+  }
+  const {groups,tail:buffer}=append(asset);
+  let offset=0;
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
   // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
-  const solid=groups.filter(g=>g.kind>=0&&g.kind!==4);
+  let solid=groups.filter(g=>g.kind!==-1&&g.kind!==4);
   const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
   function ray(origin,dir,limit,foot=false){
     let [x,y,z]=origin,[u,v,w]=dir;
@@ -107,7 +126,16 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   }
   const mesh=gl.createVertexArray();
   gl.bindVertexArray(mesh);
-  upload(gl.ARRAY_BUFFER,colors);upload(gl.ELEMENT_ARRAY_BUFFER,faces);
+  const vbo=upload(gl.ARRAY_BUFFER,colors.byteLength);
+  const ibo=upload(gl.ELEMENT_ARRAY_BUFFER,faces.byteLength);
+  function uploadRange(v,f){
+    gl.bindVertexArray(mesh);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER,v*16,colors.subarray(v*16,vertex*16));
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,f*4,faces.subarray(f,start));
+  }
+  uploadRange(0,0);
   attribute(0,3,gl.FLOAT,16,0);attribute(1,4,gl.UNSIGNED_BYTE,16,12,true);
   const sun=`
     vec4 lightClip(vec3 p){
@@ -120,10 +148,8 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
-  gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(depth.handle);
   const multi=gl.getExtension('WEBGL_multi_draw');
-  const counts=new Int32Array(groups.length),starts=new Int32Array(groups.length);
+  const counts=new Int32Array(groups.length+extra[0]),starts=new Int32Array(counts.length);
   function drawGroups(list,visible){
     let n=0;
     for(const g of list){
@@ -134,8 +160,23 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     if(multi)multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,gl.UNSIGNED_INT,starts,0,n);
     else for(let i=0;i<n;i++)gl.drawElements(gl.TRIANGLES,counts[i],gl.UNSIGNED_INT,starts[i]);
   }
-  drawGroups(solid,g=>visibleAt(g.kind,false));
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);
+  function shadows(){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+    gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(depth.handle);
+    drawGroups(solid,g=>visibleAt(g.kind,false));
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  }
+  shadows();
+  function addDetail(data){
+    const v=vertex,f=start;
+    const fine=append(data).groups;
+    uploadRange(v,f);
+    terrain.push(...fine);
+    solid=solid.filter(g=>g.kind!==-2).concat(fine);
+    detailed=true;
+    shadows();gl.deleteFramebuffer(fb);gl.bindVertexArray(null);
+  }
   const land=program(camera+sun+`
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
     uniform float clock;uniform int ride;
@@ -467,7 +508,8 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
          Math.abs(x*up[0]+y*up[1]+z*up[2])*lens[1]>d+ky*g.r)return false;
       if(g.kind>=1)return visibleAt(g.kind,night)&&d<340+g.r+700*aerial;
       const far=x*x+y*y+z*z>10000;
-      return (g.kind===-1)===far && d<425+g.r+700*aerial && g.r>.002*d;
+      const visible=g.kind===-2&&!detailed||(g.kind<0)===far;
+      return visible && d<425+g.r+700*aerial && g.r>.002*d;
     });
     if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
@@ -506,7 +548,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
     gl.bindVertexArray(null);
   }
-  const world={draw,ray,setModel,hasModel:id=>models.has(id),releaseUnused,peers:new Map(),
+  const world={draw,ray,addDetail,setModel,hasModel:id=>models.has(id),releaseUnused,peers:new Map(),
     phase:0,speed:0,first:false,goal:null,time:2};
   return world;
 };

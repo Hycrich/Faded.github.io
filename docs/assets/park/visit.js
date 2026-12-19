@@ -38,7 +38,7 @@
     let cameraTransition=null, requestingLock=false;
     let renderer, walking=false, visible=false, frame=0, last=0, time=2, droneTime=0;
     let drag=null, dragX=0, dragY=0;
-    let gaming=false;
+    let gaming=false,venueReady=coastal,venueLoading=false,ready=false;
     const playing = () => visible && !document.hidden && !gaming;
     const night = () => {
       if (park.dataset.scene === 'sunrise') return 0;
@@ -46,7 +46,7 @@
     };
     const onHome=()=>!coastal&&!park.concertLook;
     function render(){
-      if(gaming)return;
+      if(gaming||!ready||(!onHome()&&!venueReady))return;
       if(onHome()){
         if(renderer)window.walkOverview?.(canvas,renderer);
         return;
@@ -57,7 +57,27 @@
       }
       renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook,droneTime);
     }
-    park.addEventListener('concert-view-change',()=>{render();wake();});
+    async function syncView(){
+      if(!ready)return;
+      if(!onHome()&&!venueReady){
+        park.classList.remove('is-ready');enter.disabled=true;
+        message.textContent='正在载入演出场馆…';
+        if(venueLoading)return;
+        venueLoading=true;
+        try{
+          await load('park.js?v=night-show');
+          await renderer.loadVenue(window.concertPark);
+          delete window.concertPark;
+          venueReady=true;
+        }catch(error){
+          console.warn('Concert venue:',error);
+          if(!onHome())message.textContent='场馆载入失败，请重新打开。';
+          return;
+        }finally{venueLoading=false;}
+      }
+      render();park.classList.add('is-ready');enter.disabled=false;message.textContent='';wake();
+    }
+    park.addEventListener('concert-view-change',syncView);
     park.addEventListener('coastal-open',()=>{
       setCoastalView();
       Object.assign(cam,overview,{pos:[...overview.pos]});
@@ -257,16 +277,25 @@
     motion.addEventListener('change',wake);
     function fallback(){
       if(walking)endWalk();
-      cancelAnimationFrame(frame);renderer=null;park.classList.remove('is-ready');
+      cancelAnimationFrame(frame);renderer=null;ready=false;park.classList.remove('is-ready');
       enter.hidden=true;if(coastal){message.textContent='当前显示场馆静态预览';return;}message.textContent='当前显示园区静态预览，可向下浏览演出视频。';
     }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback();});
-    const assets=[load('renderer.js?v=flight'),load(coastal ? 'coastal.js' : 'park.js?v=night-show')];
-    if(!coastal)assets.push(load('game.js?v=company').then(()=>window.loadWalkAssets(load)));
-    Promise.all(assets).then(async()=>{
-      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark : window.concertPark);
-      if(!coastal)await window.prepareWalk(renderer,load);
-      if(coastal) delete window.coastalPark; else delete window.concertPark;render();park.classList.add('is-ready');enter.disabled=false;message.textContent='';wake();
+    let percent=-1;
+    function progress(value){
+      if(value===percent)return;
+      percent=value;
+      message.textContent=value===100?'正在准备场景…':'正在载入园区 '+value+'%';
+    }
+    const scene=coastal?load('coastal.js'):
+      load('game.js?v=stream').then(()=>window.loadWalkAssets(load,progress));
+    Promise.all([load('renderer.js?v=stream'),scene]).then(async([,data])=>{
+      renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark :
+        {source:'V14',nozzles:window.walkAssets.world.nozzles,towers:window.walkAssets.world.towers});
+      if(coastal)delete window.coastalPark;
+      else window.prepareWalk(renderer,data);
+      ready=true;
+      await syncView();
     }).catch(error=>{console.warn('Concert park preview:',error);fallback();});
   }
 })();

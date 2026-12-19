@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from pack_walk import pack_world
 
 version = Path(sys.argv[1]).resolve()
 work = version / 'work'
@@ -245,8 +246,8 @@ def world():
         dy = y*5 - 197.5 - lights[:, 1]
         rank = (dx*dx + dy*dy + .18*lights[:, 2]**2 + 4)/lights[:, 6]
         blob.write(np.argpartition(rank, 4, axis=1)[:, :4].astype('u2').tobytes())
-    save('world', dict(batches=batches, flights=list(sky.shape),
-                       lights=lights.round(3).tolist()), blob.getvalue())
+    pack_world(dest, dict(batches=batches, flights=list(sky.shape),
+                          lights=lights.round(3).tolist()), blob.getvalue())
 
 
 if __name__ == '__main__':
