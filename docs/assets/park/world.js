@@ -73,7 +73,25 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
   // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
-  let solid=groups.filter(g=>g.kind!==-1&&g.kind!==4);
+  const wheel=art.wheel,rim=groups.find(g=>g.rim),cabin=groups.find(g=>g.cabin);
+  const wheelStep=2*Math.PI/wheel.cabins;
+  function seatPosition(index){
+    const angle=world.wheelAngle+index*wheelStep;
+    return [wheel.x-.38,wheel.y+wheel.radius*Math.sin(angle),wheel.z-wheel.radius*Math.cos(angle)-2.98];
+  }
+  function platformCabin(){
+    const nearest=Math.round(-world.wheelAngle/wheelStep);
+    const taken=new Set([...world.peers.values()].map(p=>p.seat));
+    for(const n of [nearest,nearest-1,nearest+1]){
+      const i=(n%wheel.cabins+wheel.cabins)%wheel.cabins;
+      if(!taken.has(i))return i;
+    }
+    return -1;
+  }
+  let solid=groups.filter(g=>g.kind!==-1&&g.kind!==4&&!g.cabin);
+  // Share one cabin mesh across all instances. Transform rays back into the
+  // same rest pose used by the vertex shader, including when time is paused.
+  for(let i=0;i<wheel.cabins;i++)solid.push({...cabin,phase:i*wheelStep});
   const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
   const rotorAngle=(g,time)=>time*(.67+.17*Math.sin(g.y))+.17*Math.sin(time+g.z);
   function ray(origin,dir,limit,foot=false){
@@ -85,7 +103,17 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       // Detailed terrain arrives after the rides. Start every batch in world
       // space so the previous carousel transform cannot move static surfaces.
       let x=ox,y=oy,z=oz,u=du,v=dv,vertical=w;
-      if(g.kind>=9){
+      if(g.cabin){
+        if(Math.abs(ox-wheel.x)>limit+2)continue;
+        const a=world.wheelAngle+g.phase;
+        y-=wheel.radius*Math.sin(a);z+=wheel.radius*Math.cos(a);
+      }else if(g.rim){
+        if(Math.abs(ox-wheel.x)>limit+2.5)continue;
+        const a=world.wheelAngle,c=Math.cos(a),s=Math.sin(a);
+        y=wheel.y+c*(oy-wheel.y)+s*(oz-wheel.z);
+        z=wheel.z-s*(oy-wheel.y)+c*(oz-wheel.z);
+        v=c*dv+s*w;vertical=c*w-s*dv;
+      }else if(g.kind>=9){
         // Transform the query into the carousel's local frame, including rider bob.
         const a=world.time*.2856,c=Math.cos(a),s=Math.sin(a);
         x=26+c*(ox-26)+s*(oy-430);
@@ -107,7 +135,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         const ax=xyz[a],ay=xyz[a+1],az=xyz[a+2];
         const bx=xyz[b]-ax,by=xyz[b+1]-ay,bz=xyz[b+2]-az;
         const cx=xyz[c]-ax,cy=xyz[c+1]-ay,cz=xyz[c+2]-az;
-        if(foot&&!g.rotor){
+        if(foot&&!g.rotor&&!g.rim){
           // A small sole spans plank seams and stair edges. Reject vertical faces
           // and use distances to the three actual edges for narrow triangles.
           const rx=x-ax,ry=y-ay;
@@ -201,7 +229,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
     gl.useProgram(depth.handle);
-    drawGroups(solid,g=>visibleAt(g.kind,false));
+    drawGroups(solid,g=>!g.cabin&&!g.rim&&visibleAt(g.kind,false));
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
   shadows();
@@ -228,7 +256,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
     uniform highp sampler2D foliage;
     uniform vec3 blade[${bladeVertices}];
-    uniform float clock;uniform int ride;uniform vec3 rotor;
+    uniform float clock;uniform highp int ride;uniform vec3 rotor;
+    uniform vec4 wheel;
+    uniform float wheelAngle;
     uniform highp sampler2D porcelainNormals;
     uniform ivec2 porcelainRange;
     out vec3 X,shade,smoothN;out vec4 M;
@@ -252,6 +282,16 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         vec3 sprig=vec3(dir*leaf.x+side*leaf.y,leaf.z+.065*wind*leaf.x);
         if(season==WINTER)sprig.z-=.21*leaf.x*leaf.x;
         X=root.xyz+sprig*size;
+      }else if(ride==-3){
+        float a=wheelAngle;
+        X.yz=wheel.yz+mat2(cos(a),sin(a),-sin(a),cos(a))*(p.yz-wheel.yz);
+      }else if(ride==-4){
+        float a=wheelAngle+float(gl_InstanceID)*${wheelStep};
+        X.yz+=wheel.w*vec2(sin(a),-cos(a));
+        int type=gl_InstanceID%3;
+        int coat=int(round(M.a*255.));
+        if(coat==148)M.rgb=type==0?vec3(.96,.17,.18):type==1?vec3(.99,.64,.06):vec3(.04,.59,.88);
+        if(coat==150&&type!=0)M.rgb=vec3(.84,.97,1.);
       }else if(ride==-2){
         float a=rotor.z;
         X.xz=rotor.xy+mat2(cos(a),sin(a),-sin(a),cos(a))*(p.xz-rotor.xy);
@@ -266,6 +306,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     in vec3 X,shade,smoothN;in vec4 M;
     uniform vec3 eye,player,hue;uniform float night,clock,aerial;
     uniform sampler2D shadows,lights,weatherNoise;uniform highp usampler2D tiles;
+    uniform sampler2D dedication;
+    uniform vec4 wheel;
+    uniform float wheelAngle;
+    uniform bool seated;
+    uniform highp int ride;
     out vec4 color;
     #define T clock
     #define beat (.5+.5*sin(vec2(4.,6.)*clock))
@@ -274,6 +319,34 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     // Keep the pattern in metres so it stays put as the camera moves.
     float patchNoise(vec2 p){
       return texture(weatherNoise,p/512.).r;
+    }
+    vec3 chase(float a,float r){
+      float t=.5+.5*cos(a*3.-clock*.85+r*.24);
+      float spark=pow(.5+.5*cos(a*2.+clock*1.12-r*.65),6.);
+      return mix(vec3(1.,.064,.032),vec3(1.,.64,.095),t)+spark*vec3(.68,1.05,1.36);
+    }
+    // Ray from the eye via the rippling water to the vertical plane of
+    // the wheel. Reflect the main rings, cables and moving cabin lights.
+    vec3 lakeside(){
+      vec2 p=X.xy-wheel.xy;
+      float wave=patchNoise(p*vec2(4.,.63)+vec2(clock*.38,0.))-.5;
+      float chop=patchNoise(p*vec2(17.,1.3)-clock*.25)-.5;
+      vec3 lake=mix(vec3(.033,.264,.34),vec3(.008,.032,.086),night);
+      if(season==WINTER)lake+=vec3(.106,.14,.18)*(1.-.85*night);
+      lake*=1.+wave*.4+chop*.25;
+      vec3 ray=X-eye;
+      if(ray.x<-.01){
+        vec2 q=X.yz-wheel.yz-p.x/ray.x*vec2(ray.y,-ray.z);
+        q+=vec2(wave*1.1,chop*2.3+wave*3.3);
+        float a=atan(q.x,-q.y)-wheelAngle,r=length(q);
+        float rings=exp(-2.6*abs(r-wheel.w))+exp(-3.2*abs(r-wheel.w+1.56));
+        float spoke=pow(.5+.5*cos(a*${wheel.cabins}.),10.);
+        float lamps=spoke*exp(-.57*abs(r-wheel.w));
+        float glow=1.-smoothstep(0.,8.,r);
+        lake+=(chase(a,r)*(.46*rings+.91*lamps+.1*spoke*step(r,wheel.w))+glow*vec3(1.,.43,.08))
+          *mix(.31,.95,night)*(.75+chop);
+      }
+      return lake;
     }
     vec3 seasonalSurface(vec3 base,vec3 N,float grain){
       ivec4 m=ivec4(round(M*255.));
@@ -396,6 +469,35 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         vec3 bounce=mix(vec3(.12,.13,.16),vec3(.17,.21,.28),.5+.5*N.z);
         c=base*(lit*.89+bounce+night*.08)+vec3(.96,.95,1.)*gloss*.58+vec3(.28,.36,.5)*rim;
       }
+      int finish=int(round(M.a*255.));
+      if(finish>=147&&finish<=152&&abs(X.y-wheel.y)<35.&&abs(X.x-wheel.x)<64.){
+        vec2 q=X.yz-wheel.yz;
+        if(finish==147){
+          float a=atan(q.x,-q.y);
+          c=mix(vec3(.91,.79,.53),chase(a,length(q))*1.6,night);
+        }else if(finish==148){
+          c=base*(lit+.26+night*.69);
+        }else if(finish==149){
+          if(d<10.||seated&&distance(X,player)<3.)discard;
+          vec3 V=normalize(eye-X);
+          float glint=smoothstep(.76,.99,abs(dot(N,V)));
+          c=mix(vec3(.029,.115,.206)+glint*vec3(.094,.21,.32),vec3(.33,.116,.038),night);
+        }else if(finish==150){
+          c=base*(lit+.4+night*1.67);
+        }else if(finish==151){
+          vec2 uv=vec2(.5+(X.y-wheel.y)/11.68,(4.84-X.z)/.96);
+          c=mix(vec3(.012,.025,.056),vec3(1.9,1.19,.42),texture(dedication,uv).r);
+        }else c=lakeside();
+      }
+      // Cut away only the metal between the camera and the selected seat.
+      // This keeps the front truss from crossing the passenger's face at the top.
+      if(seated&&ride==-3&&abs(X.y-player.y)<2.65&&abs(X.z-player.z-1.14)<1.78&&
+          (X.x-wheel.x)*(eye.x-player.x)>0.)discard;
+      if(seated&&abs(X.x-wheel.x)<6.&&abs(X.x-wheel.x)>1.55){
+        vec3 target=player+vec3(0.,0.,1.08),axis=target-eye;
+        float t=dot(X-eye,axis)/dot(axis,axis);
+        if(t>0.&&t<1.&&length(X-eye-t*axis)<1.43)discard;
+      }
       if(abs(M.a*255.-21.)<.1&&d<48.){
         vec2 stitch=vec2(X.x+.45*X.y,X.z)*vec2(48.,87.);
         float weave=sin(stitch.x+.85*sin(stitch.y))*.115+.057*sin(stitch.y);
@@ -453,6 +555,21 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   texture(7,gl.RGBA8_SNORM,512,art.normals.data.length/2048,gl.RGBA,gl.BYTE,art.normals.data);
   gl.uniform2i(land.u.porcelainRange,normalStart,art.normals.count);
   gl.uniform1i(land.u.porcelainNormals,7);
+  gl.uniform4f(land.u.wheel,wheel.x,wheel.y,wheel.z,wheel.radius);
+  // One locally rasterized marquee. No downloads or per-frame text work.
+  const panel=document.createElement('canvas');
+  panel.width=1024;panel.height=96;
+  const label=panel.getContext('2d');
+  label.fillStyle='white';label.font='bold 75px "Microsoft YaHei",sans-serif';
+  label.textAlign='center';label.textBaseline='middle';
+  [...'幸福的词语是晨宇'].forEach((ch,i)=>label.fillText(ch,92+120*i,51));
+  gl.activeTexture(gl.TEXTURE8);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,panel);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(land.u.dedication,8);
   gl.uniform3fv(land.u['blade[0]'],blades);
   for(const [i,name] of ['shadows','lights','tiles','fibre','weatherNoise','foliage'].entries())gl.uniform1i(land.u[name],i+1);
   const show=program(camera+`
@@ -518,7 +635,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindVertexArray(null);
   }
   // Hierarchical rotations around the exported rest-pose bone heads.
-  function character({actor:id,pos,heading,phase,speed,wave}){
+  function character({actor:id,pos,heading,phase,speed,wave,seat=-1}){
     const {joints,scale,bottom,texture,vao,size}=models.get(id);
     const stride=Math.sin(phase)*speed,swing=Math.cos(phase)*speed;
     const matrices=new Float32Array(joints.length*16);
@@ -529,6 +646,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       if(i===3&&wave)a=-wave;
       if(i===9||i===12)a=(i===9?1:-1)*stride*.72;
       if(i===10||i===13)a=-Math.max(0,(i===10?-1:1)*swing)*.67;
+      if(seat>=0){
+        if(i===9||i===12)a=-1.44;
+        if(i===10||i===13)a=1.34;
+        if((i===3&&!wave)||i===6)a=-.45;
+      }
       const pc=Math.cos(angles[parent]||0),ps=Math.sin(angles[parent]||0);
       angles[i]=(angles[parent]||0)+a;
       const c=Math.cos(angles[i]),s=Math.sin(angles[i]);
@@ -538,7 +660,8 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     });
     gl.uniformMatrix4fv(actor.u['bones[0]'],false,matrices);
     gl.uniform1f(actor.u.heading,heading);gl.uniform1f(actor.u.scale,scale);
-    gl.uniform3f(actor.u.position,pos[0],pos[1],pos[2]-bottom*scale+.022+.055*Math.abs(stride));
+    const lift=seat>=0?.51-(joints[9][3]-bottom)*scale:.022+.055*Math.abs(stride);
+    gl.uniform3f(actor.u.position,pos[0],pos[1],pos[2]-bottom*scale+lift);
     gl.bindTexture(gl.TEXTURE_2D,texture);gl.bindVertexArray(vao);
     gl.drawElements(gl.TRIANGLES,size,gl.UNSIGNED_INT,0);
   }
@@ -571,6 +694,40 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         rgb=mix(hue,vec3(1.,.92,.74),.31)*(1.35+1.63*wave);
         gl_PointSize=clamp(pixels*1.17/gl_Position.w,5.,36.);
       }
+    }`,glow);
+  // Small additive bulbs follow both faces of the rim. The parked lights
+  // belong to the promenade, so their reflections stay put as the wheel turns.
+  const wheelLights=program(camera+`
+    uniform vec4 wheel;uniform float wheelAngle,pixels,clock;
+    out vec3 rgb;
+    void main(){
+      int i=gl_VertexID;
+      vec3 p=wheel.xyz;
+      float size;
+      if(i<32){
+        bool tall=i<12;
+        float a=tall?(.25+float(i/2)*.511)*(i%2==0?1.:-1.):float(i-12)*.31415927;
+        float k=tall?1.24:1.025;
+        p+=vec3(39.+22.*k*cos(a),21.*k*sin(a),-p.z+(tall?3.57:1.175));
+        size=tall?3.55:1.4;
+        rgb=vec3(.64,.28,.048);
+      }else{
+        int id=(i-32)/2,slot=id%24;
+        float side=i%2==0?1.:-1.;
+        float a=float(id/24)*${wheelStep}+wheelAngle;
+        float r=wheel.w;
+        if(slot<8)a+=float(slot)*${wheelStep/8};
+        else r-=2.+float(slot-8)*1.35;
+        p+=vec3(2.19*side,r*sin(a),-r*cos(a));
+        float crest=pow(.5+.5*cos(a*3.+clock*1.2-r*.48),5.);
+        rgb=mix(vec3(1.,.091,.024),vec3(1.,.83,.46),crest);
+        rgb*=slot<8?.75:.095+.72*crest;
+        size=slot<8?2.4:1.76+.89*crest;
+      }
+      gl_Position=project(p);
+      gl_Position.z-=.001;
+      gl_PointSize=clamp(size*pixels/gl_Position.w,1.,72.);
+      rgb*=smoothstep(2.,12.,gl_Position.w);
     }`,glow);
   const beams=program(camera+`
     uniform float clock;uniform vec3 hue;out vec3 rgb;out vec2 uv;
@@ -666,7 +823,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
   }
   const rides=groups.filter(g=>g.kind>=9);
-  const terrain=groups.filter(g=>g.kind<4&&!g.rotor);
+  const terrain=groups.filter(g=>g.kind<4&&!g.rotor&&!g.rim&&!g.cabin);
   const rotors=groups.filter(g=>g.rotor);
   // One folded spray of leaves, instanced on the original crown triangles.
   // Keep the collision mesh and the streamed overview independent of this LOD.
@@ -803,17 +960,30 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     const hue=stageHue(time);
     gl.uniform3fv(land.u.hue,hue);
     gl.uniform1i(land.u.ride,0);
+    gl.uniform1f(land.u.wheelAngle,world.wheelAngle);
+    gl.uniform1i(land.u.seated,world.seat>=0);
     const kx=Math.hypot(1,lens[0]),ky=Math.hypot(1,lens[1]);
     drawGroups(terrain,g=>{
       const x=g.x-cam.pos[0],y=g.y-cam.pos[1],z=g.z-cam.pos[2];
       const d=x*forward[0]+y*forward[1]+z*forward[2];
       if(d< -g.r||Math.abs(x*right[0]+y*right[1])*lens[0]>d+kx*g.r||
          Math.abs(x*up[0]+y*up[1]+z*up[2])*lens[1]>d+ky*g.r)return false;
-      if(g.kind>=1)return visibleAt(g.kind,night)&&d<340+g.r+700*aerial;
+      if(g.kind>=1)return visibleAt(g.kind,night)&&d<(g.wheel?650:340)+g.r+700*aerial;
       const far=x*x+y*y+z*z>10000;
       const visible=g.kind===-2&&!detailed||(g.kind<0)===far;
       return visible && d<425+g.r+700*aerial && g.r>.002*d;
     });
+    const dx=wheel.x-cam.pos[0],dy=wheel.y-cam.pos[1],dz=wheel.z-cam.pos[2];
+    const depth=dx*forward[0]+dy*forward[1]+dz*forward[2];
+    const wheelVisible=depth> -34&&depth<684+700*aerial&&
+        Math.abs(dx*right[0]+dy*right[1])*lens[0]<depth+34*kx&&
+        Math.abs(dx*up[0]+dy*up[1]+dz*up[2])*lens[1]<depth+34*ky;
+    if(wheelVisible){
+      gl.uniform1i(land.u.ride,-3);
+      gl.drawElements(gl.TRIANGLES,rim.count,gl.UNSIGNED_INT,rim.start*4);
+      gl.uniform1i(land.u.ride,-4);
+      gl.drawElementsInstanced(gl.TRIANGLES,cabin.count,gl.UNSIGNED_INT,cabin.start*4,wheel.cabins);
+    }
     if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
     }
@@ -836,6 +1006,15 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
     }
     if(night){
+      if(wheelVisible||Math.hypot(dx,dy)<90){
+        gl.bindVertexArray(null);use(wheelLights);
+        gl.uniform4f(wheelLights.u.wheel,wheel.x,wheel.y,wheel.z,wheel.radius);
+        gl.uniform1f(wheelLights.u.wheelAngle,world.wheelAngle);
+        gl.uniform1f(wheelLights.u.pixels,height*lens[1]*.5);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+        gl.drawArrays(gl.POINTS,0,32+wheel.cabins*48);
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
       if(Math.hypot(cam.pos[0],cam.pos[1]-42)<320)concert(use,time,height,hue);
       use(show);gl.bindVertexArray(drones);gl.bindBuffer(gl.ARRAY_BUFFER,flightBuffer);
       const index=Math.floor(time/8);
@@ -868,6 +1047,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindVertexArray(null);
   }
   const world={draw,ray,addDetail,setModel,hasModel:id=>models.has(id),releaseUnused,peers:new Map(),
+    wheel,seatPosition,platformCabin,seat:-1,wheelAngle:0,
     season:2,phase:0,speed:0,first:false,goal:null,time:2};
   return world;
 };

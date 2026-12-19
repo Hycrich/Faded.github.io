@@ -12,6 +12,7 @@
         <circle r="4"/></svg>向阳而生</strong>
       <nav aria-label="快速前往">
         <button data-site="0">主舞台</button><button data-site="1" aria-controls="utopia-stops" aria-expanded="false" title="前往乌托邦，再次点击选择装置">乌托邦</button><button data-site="2">火星营地</button>
+        <button data-site="3" title="前往场外湖畔摩天轮">摩天轮</button>
         <div id="utopia-stops" role="group" aria-label="前往艺术装置" hidden>
           <button>麦克列</button><button>风之海</button><button>童梦</button><button>巨鹿</button><button>神树</button>
         </div>
@@ -22,6 +23,12 @@
       </div>
     </div>
     <div class="walk-status" role="status"></div>
+    <button type="button" class="walk-ride" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="1.7"/>
+        <path d="M12 2v6m-8 2h6m4 0h6M6 4l5 5m7-5-5 5M7 22l5-11 5 11M5 22h14"/>
+      </svg><span>乘坐摩天轮</span><small hidden></small>
+    </button>
     <div class="walk-bottom">
       <button class="walk-cast" aria-haspopup="dialog"><img alt="">
         <span>选择角色<b></b></span></button>
@@ -99,10 +106,24 @@
   function clearKeys(){keys.clear();showKeys();}
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const camera={pos:[],zoom:1};
+  const rideButton=find('.walk-ride'),rideText=rideButton.querySelector('span'),altitude=rideButton.querySelector('small');
+  function setSeat(index){
+    world.seat=index;
+    const riding=index>=0;
+    dialog.classList.toggle('riding',riding);
+    rideText.textContent=riding?'返回站台':'乘坐摩天轮';
+    altitude.hidden=!riding;
+    rideButton.hidden=!riding;
+    world.goal=null;world.speed=0;clearKeys();
+  }
+  function nearWheel(){
+    const [x,y,z]=world.pos,w=world.wheel;
+    return z<10&&x>w.x-16&&x<w.x+83&&Math.abs(y-w.y)<31;
+  }
   const stops=find('#utopia-stops');
   const exhibits=[[285,111,0,0,.29],[249,97,0,-.045,.19],[249,-94,0,.035,.135],
     [251,30,0,0,.151],[276,-3,0,.155,-.04]];
-  const spawns=[[0,77,4.5,0],exhibits[0],[68,412,0,0]];
+  const spawns=[[0,77,4.5,0],exhibits[0],[68,412,0,0],[-205,192,0,-Math.PI/2,.397]];
   let exhibitPitch=0,framing=null;
   function showStops(open){
     stops.hidden=!open;
@@ -176,7 +197,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=utopia'),load('installations.js?v=utopia'),load('walk/names.js'+revision)
+      load('world.js?v=wheel'),load('installations.js?v=wheel'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -261,7 +282,12 @@
   function view(value){
     first=value;
     choose(views,Number(!first));
-    camera.pitch=site===1 ? exhibitPitch : first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
+    if(world.seat>=0){
+      camera.yaw=first?Math.PI/2:-Math.PI/2+.05;
+      camera.pitch=first?-.23:-.054;
+      return;
+    }
+    camera.pitch=site===1||site===3 ? exhibitPitch : first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
   }
   function ground(x,y,z){
     const top=z+.48;
@@ -270,12 +296,15 @@
   let flying=false, falling=false;
   function travel(i,spot=spawns[i]){
     showStops(false);
+    setSeat(-1);
     site=i;clearKeys();flying=false;falling=false;world.goal=null;
     let [x,y,z,yaw,pitch]=spot;
     framing=null;
     // The toy pair spans the whole flower bed. Step back on narrow screens,
     // and ease out of the wide lens as the visitor approaches the sculptures.
-    if(spot===exhibits[2]||spot===exhibits[3]){
+    if(spot===spawns[3]){
+      framing={x,y,width:1.34};
+    }else if(spot===exhibits[2]||spot===exhibits[3]){
       const toys=spot===exhibits[2];
       const aspect=dialog.clientWidth/Math.max(1,dialog.clientHeight);
       const retreat=clamp(1.34-aspect,0,1)*(toys?13:6);
@@ -289,12 +318,47 @@
     view(first);
     choose(sites,i);
   }
+  function board(){
+    const w=world.wheel;
+    if(world.seat>=0){
+      travel(3,[w.x+7,w.y,1.2,-Math.PI/2,.1]);
+    }else if(nearWheel()){
+      const cabin=world.platformCabin();
+      if(cabin<0){rideText.textContent='请等下一舱';return;}
+      setSeat(cabin);
+      site=3;choose(sites,site);showStops(false);
+      framing=null;flying=false;falling=false;
+      world.pos=world.seatPosition(world.seat);
+      world.heading=Math.PI/2;
+      view(first);
+    }
+  }
+  function rideCamera(){
+    const p=world.pos=world.seatPosition(world.seat);
+    world.first=first;
+    const h=Math.round(p[2]);
+    if(altitude.textContent!==h+' 米')altitude.textContent=h+' 米';
+    const {yaw,pitch}=camera;
+    const aspect=dialog.clientWidth/Math.max(1,dialog.clientHeight);
+    camera.distance=first?0:4.3;
+    camera.zoom=first?1:clamp(aspect/.93,.55,1.08);
+    const back=camera.distance*Math.cos(pitch);
+    camera.pos=first?[p[0]+.23,p[1],p[2]+1.38]:
+      [p[0]-back*Math.sin(yaw),p[1]-back*Math.cos(yaw),p[2]+1.06-camera.distance*Math.sin(pitch)];
+  }
   function steer(dt){
     const turn=down('ArrowRight')-down('ArrowLeft');
     camera.yaw+=turn*dt*1.65;
     const a=down('KeyD')-down('KeyA'),b=down('KeyW')-down('KeyS');
     const vertical=down('ArrowUp')-down('ArrowDown');
     if(!down('Space'))camera.pitch=clamp(camera.pitch+vertical*dt*1.15,-1.3,1.24);
+    if(world.seat>=0){
+      if(!first)camera.pitch=clamp(camera.pitch,-.8,.38);
+      rideCamera();return;
+    }
+    rideButton.hidden=!nearWheel();
+    if(!rideButton.hidden&&rideText.textContent!=='乘坐摩天轮'&&world.platformCabin()>=0)
+      rideText.textContent='乘坐摩天轮';
     const c=down('Space')*vertical+down('Rise')-down('Sink');
     const boost=down('ShiftLeft')||down('ShiftRight');
     const stride=dt*(boost?21:7.5);
@@ -360,7 +424,7 @@
     if(framing){
       const {x,y,width,center}=framing;
       const aspect=dialog.clientWidth/Math.max(1,dialog.clientHeight);
-      const fit=clamp((center-camera.pos[1])*aspect/width,.36,1);
+      const fit=clamp(center===undefined?aspect/width:(center-camera.pos[1])*aspect/width,.32,1);
       camera.zoom=fit+(1-fit)*clamp(Math.hypot(p[0]-x,p[1]-y)/9,0,1);
     }
   }
@@ -400,6 +464,12 @@
     let frame,last=0,time=2,drag,flightStart,flightTime=0,entering=true,company;
     function reset(){clearKeys();drag=null;if(world)world.goal=null;}
     function meet(peer,separate=false){
+      if(peer.seat>=0){
+        if(separate)return false;
+        travel(3);
+        return true;
+      }
+      if(separate&&world.seat>=0)return false;
       const [x,y,z]=peer.pos;
       const spacing=separate?1.3:2.3;
       // Choose a clear spot on the same platform and turn toward the other player.
@@ -413,7 +483,7 @@
         const floor=ground(tx,ty,z);
         const air=z-ground(x,y,z)>.48;
         if(!air&&Math.abs(floor-z)>.48)continue;
-        reset();falling=false;flying=air;framing=null;exhibitPitch=0;
+        reset();setSeat(-1);falling=false;flying=air;framing=null;exhibitPitch=0;
         world.pos=[tx,ty,air?Math.max(z,floor):floor];
         if(!separate){
           camera.yaw=world.heading=Math.atan2(-dx,-dy);
@@ -441,6 +511,11 @@
         entering=false;dialog.classList.remove('flying');
       }
       if(!entering){
+        // Explicitly boarding starts the ride even with reduced motion.
+        // All passengers, cabins and picking use this one phase.
+        const period=world.wheel.period*1000;
+        if(!motion.matches)world.wheelAngle=Date.now()%period*2*Math.PI/period;
+        else if(world.seat>=0)world.wheelAngle=(world.wheelAngle+dt*2000*Math.PI/period)%(2*Math.PI);
         steer(dt);
         company?.update(camera,dt);
       }
@@ -456,10 +531,12 @@
     const closed=new Promise(resolve=>{
       const exit=()=>{dialog.close();resolve();};
       on(find('.walk-close'),'click',exit);
+      on(rideButton,'click',()=>{board();canvas.focus();});
       on(canvas,'webglcontextlost',exit);
       on(dialog,'cancel',e=>{
         e.preventDefault();
-        if(stops.hidden)exit();
+        if(world.seat>=0&&stops.hidden)board();
+        else if(stops.hidden)exit();
         else{showStops(false);sites[1].focus();}
       });
     });
@@ -468,7 +545,7 @@
       first=false;travel(0);steer(0);
       const online=home.querySelector('.park-online input');
       if(online?.checked){
-        import(new URL('company.js?v=1',base)).then(({joinPark})=>{
+        import(new URL('company.js?v=wheel',base)).then(({joinPark})=>{
           if(!active())return;
           company=joinPark({dialog,world,meet,on,online,thumbnail,names:assets.names.names,
             model:id=>ensureModel(id,load),site:()=>site});
@@ -527,7 +604,7 @@
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
         if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey||
-            (e.code==='Space'&&(seasons.contains(e.target)||stops.contains(e.target)||e.target===sites[1])))return;
+            (e.code==='Space'&&(seasons.contains(e.target)||stops.contains(e.target)||e.target===rideButton||sites.includes(e.target))))return;
         if(!/^(Space|Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
         e.preventDefault();
         if(!keys.has(e.code)){keys.add(e.code);showKeys();}
@@ -550,7 +627,7 @@
         camera.yaw+=dx*.005;camera.pitch=clamp(camera.pitch-dy*.005,-1.3,1.24);
       });
       on(canvas,'pointerup',e=>{
-        if(e.pointerId===drag?.id&&!drag.moved)destination(e,canvas);
+        if(e.pointerId===drag?.id&&!drag.moved&&world.seat<0)destination(e,canvas);
       });
       on(canvas,'lostpointercapture',()=>{drag=null;});
       canvas.focus();last=performance.now();tick(last);
@@ -563,6 +640,7 @@
       await closed;
     }finally{
       ++session;++request;controller.abort();cancelAnimationFrame(frame);reset();
+      setSeat(-1);
       company?.close();
       world.releaseUnused();
       if(gallery.open)gallery.close();

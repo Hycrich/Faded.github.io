@@ -183,7 +183,7 @@ html:has(.sun-walk[open]) { overflow:hidden; }
 }
 #utopia-stops button:last-child { grid-column:1/-1; }
 .walk-tools .park-seasons { margin-right:5px; background:#10172b55; }
-@media(max-width:1030px) {
+@media(max-width:1150px) {
   .walk-bar nav { top:60px; }
 }
 .walk-view { flex-shrink:0; }
@@ -195,6 +195,7 @@ html:has(.sun-walk[open]) { overflow:hidden; }
     inset 1px 0 3px #fff4,inset -1px 0 3px #ffffff47,0 2px 7px #11182738;
 }
 .sun-walk .walk-view::before { width:calc((100% - 8px) / 2); }
+.walk-bar nav::before { width:calc((100% - 8px) / 4); }
 .walk-bar button[aria-pressed=true],.walk-view button[aria-pressed=true],.cast-tabs button[aria-pressed=true] { text-shadow:0 1px 4px #0007,0 0 12px #ffffff9c; }
 .walk-bottom { bottom:max(24px,env(safe-area-inset-bottom)); }
 .sun-walk .walk-cast { gap:10px; padding-right:18px; flex-shrink:0; text-align:left; }
@@ -238,6 +239,23 @@ html:has(.sun-walk[open]) { overflow:hidden; }
 }
 .walk-status { position:absolute; z-index:2; left:50%; top:24%; transform:translate(-50%,-50%); padding:10px 20px; width:max-content; max-width:90%; }
 .walk-status:empty,.walk-touch { display:none; }
+.sun-walk .walk-ride:not([hidden]) {
+  position:absolute; z-index:2; bottom:max(106px,calc(env(safe-area-inset-bottom) + 84px));
+  left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px;
+  background:linear-gradient(#ffe9a7,#ffc454); border:1px solid #fff1b9;
+  color:#432517; font-weight:700; text-shadow:none; padding:10px 18px;
+  box-shadow:0 4px 16px #29101345,inset 0 1px 0 #fffa;
+}
+.walk-ride svg { width:22px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; }
+.walk-ride small { border-left:1px solid #63371755; padding-left:9px; font-variant-numeric:tabular-nums; }
+.sun-walk.riding :is(.walk-help,.walk-touch) { display:none; }
+.sun-walk.riding .walk-ride:not([hidden]) { bottom:max(28px,env(safe-area-inset-bottom)); }
+@media(max-width:780px),(pointer:coarse) {
+  .sun-walk .walk-ride:not([hidden]),.sun-walk.riding .walk-ride:not([hidden]) { bottom:max(75px,calc(env(safe-area-inset-bottom) + 58px)); padding:7px 14px; }
+}
+@media(max-height:480px) and (min-width:540px) {
+  .sun-walk.riding .walk-ride:not([hidden]) { bottom:12px; }
+}
 .cast-gallery {
   box-sizing:border-box; position:fixed; inset:0; width:min(900px,94vw); max-width:none; max-height:86dvh;
   margin:auto; padding:22px; color:#fff; border-radius:32px; border:1px solid #fff5;
@@ -296,6 +314,7 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   .walk-bar { justify-content:center; }
 }
 @media(max-width:365px) {
+  .sun-walk .walk-bar nav button { padding-inline:6px; }
   .walk-view button { padding:9px 5px; }
   .walk-cast img { width:30px; height:30px; }
 }
@@ -306,7 +325,7 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   .walk-bottom { bottom:6px; }
   .walk-touch { bottom:75px; }
 }
-@media(max-height:480px) and (max-width:640px) {
+@media(max-height:480px) and (max-width:780px) {
   .walk-bar nav { left:50%; transform:translateX(-50%); top:52px; }
   .walk-bar strong { display:none; }
   .walk-bar { justify-content:center; }
@@ -347,10 +366,10 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   position:absolute; left:0; top:0; background:#131d36ba; border:1px solid #fff6;
   border-radius:20px; padding:5px 11px; white-space:nowrap; font-size:12px; box-shadow:0 3px 15px #05072330;
 }
-@media(max-width:780px){
+@media(max-width:880px){
   .walk-company { top:max(126px,calc(env(safe-area-inset-top) + 106px)); }
 }
-@media(max-height:480px){
+@media(max-height:480px) and (min-width:781px){
   .walk-company { top:62px; }
   .walk-company section { max-height:calc(100dvh - 130px); }
 }

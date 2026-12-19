@@ -1,14 +1,15 @@
 import {joinRoom,getRelaySockets} from './trystero.js';
 
-const places=['主舞台','乌托邦','火星营地'];
+const places=['主舞台','乌托邦','火星营地','摩天轮'];
 const gestures=['','👋 你好呀','🫶 比心'];
 const crowdLimit=12;
 const round=n=>Math.round(n*100)/100;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
 // Only send bounded numeric game state. All strings, labels and assets are local.
-function valid(data,count){
-  if(!Array.isArray(data)||data.length!==9||!data.every(Number.isFinite))return false;
+function valid(data,count,cabins){
+  if(!Array.isArray(data)||![9,10].includes(data.length)||!data.every(Number.isFinite))return false;
+  if(data.length===10&&(data[6]!==3||!Number.isInteger(data[9])||data[9]<0||data[9]>=cabins))return false;
   const [x,y,z,angle,speed,id,site,gesture,serial]=data;
   return x>=-345&&x<=490&&y>=-385&&y<=610&&z>=0&&z<=185&&Math.abs(angle)<=6.29&&
     speed>=0&&speed<=1&&Number.isInteger(id)&&id>=1&&id<=count&&
@@ -61,7 +62,9 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
     hint.textContent=peers.size?'点击头像，前往同伴身边':signal?'等待其他火星人加入…':
       waiting?'正在寻找同伴…':'暂时无法连接，可继续单人漫游';
     for(const peer of peers.values()){
-      peer.row.querySelector('small').textContent=places[peer.site]+' · '+Math.round(distance(world.pos,peer.pos))+' 米';
+      const riding=peer.seat>=0;
+      peer.row.querySelector('i').textContent=riding?'去湖畔':'会合';
+      peer.row.querySelector('small').textContent=(riding?'乘坐中':places[peer.site])+' · '+Math.round(distance(world.pos,peer.pos))+' 米';
     }
   }
   function expand(value){
@@ -93,7 +96,7 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
     return p;
   }
   function receive(data,{peerId:id}){
-    if(closed||id===self||!valid(data,names.length))return;
+    if(closed||id===self||!valid(data,names.length,world.wheel.cabins))return;
     const now=performance.now(),[x,y,z,heading,speed,actor,area,say,sequence]=data;
     let p=peers.get(id);
     if((!p&&peers.size>=crowdLimit-1)||(p&&now-p.seen<25))return;
@@ -101,7 +104,7 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
     const arrived=!p||p.site!==area||distance(target,p.target)>12;
     if(!p)p=add(id,target);
     if(arrived){p.pos=[...target];p.heading=heading;p.checkSight=0;}
-    Object.assign(p,{target,angle:heading,moving:speed,site:area,seen:now});
+    Object.assign(p,{target,angle:heading,moving:speed,site:area,seen:now,seat:data[9]??-1});
     if(p.actor!==actor&&(!p.actor||now-p.changed>900)){
       p.actor=actor;p.changed=now;
       p.name=names[actor-1]+' · '+id.slice(-4);
@@ -121,6 +124,7 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
     const gesture=now-world.since<2300?world.say:0;
     const state=[...world.pos.map(round),round(world.heading%(2*Math.PI)),round(world.speed),
       world.actor,site(),gesture,serial];
+    if(world.seat>=0)state.push(world.seat);
     const key=state.join();
     if(!force&&last===key&&now-sent<1800)return;
     last=key;sent=now;busy=true;
@@ -178,12 +182,13 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
     else project(mine,world.pos,speech);
     const t=1-Math.exp(-dt*15);
     for(const [id,p] of peers){
-      for(let i=0;i<3;i++)p.pos[i]+=(p.target[i]-p.pos[i])*t;
+      if(p.seat>=0)p.pos=world.seatPosition(p.seat);
+      else for(let i=0;i<3;i++)p.pos[i]+=(p.target[i]-p.pos[i])*t;
       const turn=p.angle-p.heading;
       p.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*t;
       p.speed+=((now-p.seen<500?p.moving:0)-p.speed)*t;
       p.phase+=dt*12;
-      if(self>id&&distance(world.pos,p.pos)<.55&&!world.goal&&world.speed<.05&&p.speed<.05)meet(p,true);
+      if(world.seat<0&&p.seat<0&&self>id&&distance(world.pos,p.pos)<.55&&!world.goal&&world.speed<.05&&p.speed<.05)meet(p,true);
       const greeting=animate(p,now);
       project(p.label,p.pos,greeting||p.name,p);
     }

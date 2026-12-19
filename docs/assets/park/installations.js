@@ -569,6 +569,199 @@ window.createParkInstallations=function(){
     }
   }
 
+  // Tangshan lakeside wheel. The axle points east (+X), so Y is screen
+  // right when seen from the music valley. Only the wheel turns, not the hub sign.
+  const wheel={x:-277,y:192,z:33.65,radius:29.4,cabins:30,period:108};
+  function ferrisWheel(){
+    const {x,y,z,radius:R,cabins}=wheel,step=tau/cabins;
+    const enamel=paint(0xe8f3ff,8),marine=paint(0x173352,9),honey=paint(0xffb444,32);
+    const vermilion=paint(0xe33938,18),pearl=paint(0xfff4cd,118),aqua=paint(0x58d8ff,84);
+    const coral=paint(0xff6043,93),led=paint(0xffddaa,147);
+    function box(cx,cy,cz,w,d,h,color){
+      const p=[cx,cy,cz],size=[w,d,h];
+      for(let i=0;i<3;i++)for(const s of [-1,1]){
+        const j=(i+1)%3,k=(i+2)%3;
+        grid(1,1,color,(u,v)=>{
+          const q=p.slice();
+          q[i]+=s*size[i]/2;q[j]+=(u-.5)*size[j];q[k]+=(v-.5)*size[k];
+          return q;
+        });
+      }
+    }
+    const polar=(d,r,a)=>[d,r*sin(a),-r*cos(a)];
+    function hoop(d,r,w,color,n=120){
+      grid(n,8,color,(u,v)=>polar(d+w*cos(v*tau),r+w*sin(v*tau),tau*u));
+    }
+    function turning(){
+      for(const s of [-1,1]){
+        const d=s*1.87;
+        hoop(d,R,.149,enamel);
+        hoop(d,R-1.56,.122,enamel);
+        hoop(d+s*.153,R,.086,led);
+        hoop(d+s*.12,R-1.56,.065,coral);
+        hoop(d,5.93,.135,enamel,60);
+        hoop(d,12.8,.085,honey,90);
+        for(let i=0;i<cabins;i++){
+          const a=i*step;
+          // Each bay has a triangular lattice, two tension cables and a light chase.
+          rod(polar(d,2.53,a),polar(d,R,a),.102,enamel,7);
+          rod(polar(d+s*.112,5.7,a),polar(d+s*.112,R-1.6,a),.057,led,5);
+          for(const sign of [-1,1]){
+            rod(polar(d,5.93,a),polar(d,R-1.56,a+sign*step*.5),.043,enamel,5);
+            rod(polar(d,12.8,a),polar(d,5.93,a+sign*step),.055,enamel,5);
+          }
+          for(let j=0;j<4;j++){
+            const b=a+j*.25*step,t=j%2;
+            rod(polar(d,R-t*1.56,b),polar(d,R-(1-t)*1.56,b+.25*step),.082,enamel,6);
+            oval(polar(d+s*.17,R-t*1.56,b),[.107,.157,.157],pearl,6,4);
+          }
+          oval(polar(d,R,a),[.21,.341,.341],honey,10,6);
+        }
+      }
+      for(let i=0;i<cabins;i++){
+        const a=i*step;
+        rod(polar(-2.04,R,a),polar(2.04,R,a),.124,steel);
+        rod(polar(-1.87,R-1.56,a),polar(1.87,R-1.56,a+step),.081,enamel,6);
+        rod(polar(1.87,R-1.56,a),polar(-1.87,R-1.56,a+step),.081,enamel,6);
+        rod(polar(-1.87,5.93,a),polar(1.87,5.93,a+step),.083,enamel,6);
+      }
+    }
+    // One reusable gondola hanging from the origin. The shader assigns a
+    // different enamel finish to every instance and lights the VIP trim.
+    function gondola(){
+      const lacquer=paint(0xf14037,148),glass=paint(0x2b5575,149),trim=paint(0xffcd72,150);
+      const profile=(rows,tint)=>lathe(rows.map(([h,r])=>[h,r,r]),tint,24);
+      profile([[-3.04,0],[-3.04,.85],[-2.98,1.02],[-2.84,1.199],[-2.64,1.29],[-2.57,1.31]],lacquer);
+      profile([[-2.58,1.315],[-2.49,1.315]],trim);
+      profile([[-2.49,1.30],[-1.92,1.37],[-1.44,1.37],[-.98,1.24]],glass);
+      profile([[-2.98,0],[-2.98,1.01]],marine);
+      box(-.53,0,-2.83,.36,1.44,.35,marine);
+      box(-.5,0,-2.625,.46,1.58,.122,honey);
+      box(-.78,0,-2.37,.13,1.58,.67,vermilion);
+      profile([[-1,1.39],[-.87,1.39]],trim);
+      profile([[-.87,1.39],[-.75,1.26],[-.61,.95],[-.54,.58],[-.54,0]],lacquer);
+      // A broad picture window faces the venue, clear of the seated rider.
+      for(const a of [-2.72,-1.99,-1.32,-.729,.729,1.32,1.99,2.72]){
+        tube([[-2.55,1.312],[-1.92,1.378],[-1.44,1.378],[-.96,1.25]]
+          .map(([h,r])=>[r*cos(a),r*sin(a),h,.044]),enamel,5,1);
+      }
+      for(const s of [-1,1]){
+        rod([.74*s,0,0],[.74*s,0,-.64],.103,steel);
+        rod([.74*s,0,0],[.32*s,0,-.61],.081,steel);
+        oval([s*1.26,0,-2.74],[.079,.175,.175],trim,10,6);
+        for(const k of [-1,1])rod([s*1.343,k*.081,-2.8],[s*1.343,0,-2.65],.028,marine,5);
+      }
+      rod([-.96,0,0],[.96,0,0],.177,honey,10);
+    }
+    function hub(){
+      rod([-5.26,0,0],[5.26,0,0],1.28,steel,32);
+      rod([-2.15,0,0],[2.15,0,0],2.72,marine,48);
+      for(const s of [-1,1])hoop(s*1.9,2.72,.21,honey,60);
+      for(const s of [-1,1]){
+        const d=s*5.32;
+        // Sixteen sculpted sunflower petals around a stationary planet badge.
+        for(let i=0;i<16;i++){
+          const a=i*tau/16;
+          grid(10,10,i%2?honey:coral,(u,v)=>{
+            const bulge=sin(v*PI),r=3.94+3.86*v;
+            return polar(d+s*.54*bulge*cos(u*tau),r,a+.143*bulge*sin(u*tau)+.105*v);
+          });
+        }
+        grid(64,3,marine,(u,v)=>polar(d+s*.36*v,[4.42,4.47,4.36,0][Math.round(v*3)],tau*u));
+        hoop(d+s*.28,4.42,.138,pearl,72);
+        hoop(d+s*.35,4.03,.062,honey,72);
+        const logo=[
+          [[-3.48,-.75],[-3.48,.71],[-2.78,-.22],[-2.1,.71],[-2.1,-.75]],
+          [[-1.82,-.75],[-1.16,.71],[-.47,-.75]],[[-1.61,-.34],[-.71,-.34]],
+          [[-.06,-.75],[-.06,.71],[.92,.71],[1.19,.47],[1.19,.13],[.92,-.09],[-.06,-.09]],
+          [[.58,-.09],[1.24,-.75]],[[3.09,.71],[1.96,.71],[1.7,.5],[1.7,.15],[1.98,0],[2.91,0],[3.18,-.22],[3.18,-.52],[2.94,-.75],[1.7,-.75]]
+        ];
+        const front=([y,h])=>[d+s*.47,y*s,h];
+        for(const path of logo)path.forEach((p,i)=>{
+          oval(front(p),[.109,.109,.109],pearl,6,4);
+          if(i)rod(front(path[i-1]),front(p),.11,pearl);
+        });
+        // Tilted orbit and a glint over the lettering.
+        grid(72,6,honey,(u,v)=>{
+          const a=tau*u,r=.074*cos(v*tau),b=(5.79+r)*cos(a),c=(1.92+r)*sin(a);
+          return [d+s*(.72+.074*sin(v*tau)),s*(b*.97-c*.24),b*.24+c*.97];
+        });
+        for(let i=0;i<4;i++){
+          const a=i*PI/2;
+          tube([[d+s*.77,1.65*s,2.55,.296],[d+s*.77,1.65*s+.79*cos(a),2.55+.79*sin(a),0]],pearl,8,1);
+        }
+      }
+    }
+    function support(){
+      for(const s of [-1,1])for(const side of [-1,1]){
+        const at=(t,dy=0)=>[s*(7.75-4.18*t),side*(13.2*(1-t)+dy),.81+t*(z-.81)];
+        box(s*7.75,side*13.2,.88,3.85,4.1,1.64,marine);
+        box(s*7.75,side*13.2,1.7,4,4.25,.22,honey);
+        for(const edge of [-1,1]){
+          rod(at(0,edge*.98),at(1,edge*.39),.398,enamel,12);
+          rod(at(0,edge*.98).map((v,i)=>i?v:v+s*.39),at(1,edge*.39).map((v,i)=>i?v:v+s*.39),.079,pearl);
+        }
+        for(let j=0;j<12;j++){
+          const sign=j%2?1:-1;
+          rod(at(j/12,sign*(.98-j*.05)),at((j+1)/12,-sign*(.93-j*.05)),.123,enamel,7);
+        }
+        rod(at(.04),at(.116),1.21,vermilion,12);
+        rod(at(.116),at(.13),1.25,honey,12);
+      }
+      for(const side of [-1,1])rod([-7.75,side*13.2,1.42],[7.75,side*13.2,1.42],.283,steel);
+    }
+    function station(){
+      box(0,0,.54,20,18,1.15,marine);
+      box(0,0,1.11,20.3,18.3,.105,paint(0xd9ab80,3));
+      for(const s of [-1,1]){
+        for(let j=0;j<7;j++)box(s*(10.35+.48*j),0,.08*(7-j),.494,8,.16*(7-j),enamel);
+        for(const side of [-1,1]){
+          for(let j=0;j<5;j++)rod([s*(3+j*1.65),side*8.95,1.1],[s*(3+j*1.65),side*8.95,2.31],.062,steel);
+          rod([s*3,side*8.95,2.31],[s*9.6,side*8.95,2.31],.082,pearl);
+          rod([s*9.24,side*5.6,1.14],[s*9.24,side*5.6,5.1],.169,enamel,10);
+        }
+        box(s*7.8,0,5.14,5.1,12.8,.38,vermilion);
+        box(s*10.41,0,5.13,.16,13,.63,pearl);
+        box(s*10.38,0,4.36,.21,12.35,1.06,marine);
+        // Illuminated concert dedication on the front of the platform.
+        if(s>0)grid(1,1,paint(0xffffff,151),(u,v)=>[10.5,(u-.5)*11.68,3.88+.96*v]);
+      }
+    }
+    function lake(){
+      const pool=paint(0x227596,152),paving=paint(0xb99882,3);
+      const ellipse=(r,a,h)=>[39+22*r*cos(a),21*r*sin(a),h];
+      grid(100,1,pool,(u,v)=>ellipse(v,tau*u,.166));
+      grid(100,2,paving,(u,v)=>ellipse(v===0?1:1.16,tau*u,v===1?0:.23));
+      for(let i=0;i<40;i++){
+        const a=i*tau/40,b=(i+1)*tau/40;
+        rod(ellipse(1.025,a,.21),ellipse(1.025,a,1.11),.059,marine);
+        rod(ellipse(1.025,a,1.11),ellipse(1.025,b,1.11),.067,honey);
+        rod(ellipse(1.025,a,.61),ellipse(1.025,b,.61),.032,steel);
+        if(i%2===0)oval(ellipse(1.025,a,1.175),[.14,.14,.16],pearl,8,6);
+      }
+      for(const s of [-1,1])for(let i=0;i<6;i++){
+        const a=s*(.25+i*.511),p=ellipse(1.24,a,.1);
+        const end=h=>[p[0],p[1],h];
+        rod(p,end(3.45),.078,marine);
+        rod(end(.1),end(.67),.153,honey);
+        oval(end(3.57),[.315,.315,.357],pearl,12,8);
+        oval(end(3.93),[.41,.41,.149],vermilion,12,6);
+        rod(end(3.93),end(4.24),.074,honey);
+      }
+    }
+    group(x,y,0,station);
+    group(x,y,0,support);
+    group(x,y,0,lake);
+    group(x,y,z,hub);
+    group(x,y,z,turning);
+    groups.at(-1).rim=true;
+    group(x,y,z,gondola);
+    groups.at(-1).cabin=true;
+  }
+  const wheelStart=groups.length;
+  ferrisWheel();
+  for(let i=wheelStart;i<groups.length;i++)groups[i].wheel=true;
+
   group(285,138,.19,giant);
   for(let i=0;i<13;i++)for(const s of [-1,1]){
     group(251+s*(5.03+.26*sin(i*.71)),34+3.18*i+s*.48,.11,()=>rib(i,s));
@@ -597,5 +790,5 @@ window.createParkInstallations=function(){
   const points=new Float32Array(vertices);
   const packed=new Uint32Array(points.buffer);
   for(let i=3;i<vertices.length;i+=4)packed[i]=vertices[i];
-  return {points,indices,groups,normals:surfaceNormals()};
+  return {points,indices,groups,wheel,normals:surfaceNormals()};
 };
