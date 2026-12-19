@@ -588,8 +588,13 @@
       sites.forEach((b,i)=>on(b,'click',()=>{
         if(i===1&&site===1){
           showStops(stops.hidden);
-          if(!stops.hidden)stops.querySelector('button').focus({preventScroll:true});
+          if(!stops.hidden){
+            stops.querySelector('button').focus({preventScroll:true});
+            return;
+          }
         }else travel(i);
+        // Return Space to flight controls instead of reactivating the destination.
+        canvas.focus({preventScroll:true});
       }));
       [...stops.children].forEach((b,i)=>on(b,'click',()=>{
         travel(1,exhibits[i]);canvas.focus();
