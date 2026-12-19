@@ -11,7 +11,10 @@
         ${Array.from({length:12},(_,i)=>'<ellipse cy="-10" rx="2.2" ry="5.5" transform="rotate('+i*30+')"/>').join('')}
         <circle r="4"/></svg>向阳而生</strong>
       <nav aria-label="快速前往">
-        <button data-site="0">主舞台</button><button data-site="1">乌托邦</button><button data-site="2">火星营地</button>
+        <button data-site="0">主舞台</button><button data-site="1" aria-controls="utopia-stops" aria-expanded="false" title="前往乌托邦，再次点击选择装置">乌托邦</button><button data-site="2">火星营地</button>
+        <div id="utopia-stops" role="group" aria-label="前往艺术装置" hidden>
+          <button>麦克列</button><button>风之海</button><button>童梦</button><button>巨鹿</button><button>神树</button>
+        </div>
       </nav>
       <div class="walk-tools">
         <button class="walk-light" title="切换昼夜"></button>
@@ -22,10 +25,21 @@
     <div class="walk-bottom">
       <button class="walk-cast" aria-haspopup="dialog"><img alt="">
         <span>选择角色<b></b></span></button>
-      <div class="walk-help">
-        <span><kbd>WASD</kbd> 移动</span><span><kbd>↑ ↓</kbd> 抬头低头</span>
-        <span><kbd>← →</kbd> 转头</span><span><kbd>空格 + ↑ ↓</kbd> 升降</span><span><kbd>Shift</kbd> 加速</span>
-        <span>点击前往</span><span>拖动环顾</span><span><kbd>Esc</kbd> 退出</span>
+      <div class="walk-help" role="group" aria-label="漫游操作">
+        <span class="walk-move"><span class="walk-wasd">
+          <kbd data-code="KeyW">W</kbd><kbd data-code="KeyA">A</kbd><kbd data-code="KeyS">S</kbd><kbd data-code="KeyD">D</kbd>
+        </span>移动</span>
+        <div>
+          <span><kbd data-code="ArrowUp">↑</kbd><kbd data-code="ArrowDown">↓</kbd>抬头低头</span>
+          <span><kbd data-code="ArrowLeft">←</kbd><kbd data-code="ArrowRight">→</kbd>转头</span>
+          <span class="walk-lift"><kbd data-code="Space">空格</kbd>+<kbd data-code="ArrowUp">↑</kbd><kbd data-code="ArrowDown">↓</kbd>升降</span>
+        </div>
+        <div>
+          <span><kbd data-code="Shift">Shift</kbd>加速</span>
+          <span><svg viewBox="0 0 20 24" aria-hidden="true"><rect x="3" y="1" width="14" height="22" rx="7"/><path d="M3 10h14M10 1v9"/><path fill="currentColor" d="M3 10V8a7 7 0 0 1 7-7v9z"/></svg>点击前往</span>
+          <span><svg viewBox="0 0 30 24" aria-hidden="true"><rect x="9" y="1" width="12" height="22" rx="6"/><path d="M15 6v4M5 8l-4 4 4 4m20-8 4 4-4 4"/></svg>拖动环顾</span>
+          <span><kbd>Esc</kbd>退出</span>
+        </div>
       </div>
       <div class="walk-view"><button>第一人称</button><button>第三人称</button></div>
     </div>
@@ -72,9 +86,28 @@
   const light=find('.walk-light');
   const keys=new Set();
   const down=code=>Number(keys.has(code));
+  const caps=dialog.querySelectorAll('.walk-help [data-code]');
+  function showKeys(){
+    const lifting=keys.has('Space');
+    for(const cap of caps){
+      const code=cap.dataset.code;
+      const pressed=code==='Shift'?keys.has('ShiftLeft')||keys.has('ShiftRight'):keys.has(code);
+      const vertical=code==='ArrowUp'||code==='ArrowDown';
+      cap.classList.toggle('pressed',pressed&&(!vertical||lifting===cap.parentElement.classList.contains('walk-lift')));
+    }
+  }
+  function clearKeys(){keys.clear();showKeys();}
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const camera={pos:[],zoom:1};
-  const spawns=[[0,77,4.5,0],[276,-3,0,.155],[68,412,0,0]];
+  const stops=find('#utopia-stops');
+  const exhibits=[[285,111,0,0,.29],[249,97,0,-.045,.19],[249,-94,0,.035,.135],
+    [251,30,0,0,.151],[276,-3,0,.155,-.04]];
+  const spawns=[[0,77,4.5,0],exhibits[0],[68,412,0,0]];
+  let exhibitPitch=0,framing=null;
+  function showStops(open){
+    stops.hidden=!open;
+    sites[1].setAttribute('aria-expanded',String(open));
+  }
   const revision='?v=gates';
   let world,actor=1,request=0,session=0,site=0,first=false;
   document.body.append(dialog);
@@ -143,7 +176,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=seasons'),load('walk/names.js'+revision)
+      load('world.js?v=utopia'),load('installations.js?v=utopia'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -228,16 +261,29 @@
   function view(value){
     first=value;
     choose(views,Number(!first));
-    camera.pitch=first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
+    camera.pitch=site===1 ? exhibitPitch : first ? -.08 : site===0 ? (world.night ? .065 : -.025) : -.04;
   }
   function ground(x,y,z){
     const top=z+.48;
     return Math.max(0,top-world.ray([x,y,top],[0,0,-1],top+1,true));
   }
   let flying=false, falling=false;
-  function travel(i){
-    site=i;keys.clear();flying=false;falling=false;world.goal=null;
-    const [x,y,z,yaw]=spawns[i];
+  function travel(i,spot=spawns[i]){
+    showStops(false);
+    site=i;clearKeys();flying=false;falling=false;world.goal=null;
+    let [x,y,z,yaw,pitch]=spot;
+    framing=null;
+    // The toy pair spans the whole flower bed. Step back on narrow screens,
+    // and ease out of the wide lens as the visitor approaches the sculptures.
+    if(spot===exhibits[2]||spot===exhibits[3]){
+      const toys=spot===exhibits[2];
+      const aspect=dialog.clientWidth/Math.max(1,dialog.clientHeight);
+      const retreat=clamp(1.34-aspect,0,1)*(toys?13:6);
+      y-=retreat;
+      pitch-=retreat*.005;
+      framing={x,y,width:toys?23:9.2,center:toys?-79:34};
+    }
+    exhibitPitch=pitch??0;
     world.pos=[x,y,ground(x,y,z)];
     camera.yaw=world.heading=yaw;
     view(first);
@@ -310,6 +356,13 @@
     const back=[-Math.sin(dir)*Math.cos(pitch),-Math.cos(dir)*Math.cos(pitch),-Math.sin(pitch)];
     camera.distance=first?0:Math.max(0,world.ray(pivot,back,4.85)-.22);
     camera.pos=pivot.map((v,i)=>v+camera.distance*back[i]);
+    camera.zoom=1;
+    if(framing){
+      const {x,y,width,center}=framing;
+      const aspect=dialog.clientWidth/Math.max(1,dialog.clientHeight);
+      const fit=clamp((center-camera.pos[1])*aspect/width,.36,1);
+      camera.zoom=fit+(1-fit)*clamp(Math.hypot(p[0]-x,p[1]-y)/9,0,1);
+    }
   }
   function destination(event,canvas){
     const r=canvas.getBoundingClientRect();
@@ -345,7 +398,7 @@
     const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal});
     const active=()=>current===session&&dialog.open;
     let frame,last=0,time=2,drag,flightStart,flightTime=0,entering=true,company;
-    function reset(){keys.clear();drag=null;if(world)world.goal=null;}
+    function reset(){clearKeys();drag=null;if(world)world.goal=null;}
     function meet(peer,separate=false){
       const [x,y,z]=peer.pos;
       const spacing=separate?1.3:2.3;
@@ -360,7 +413,7 @@
         const floor=ground(tx,ty,z);
         const air=z-ground(x,y,z)>.48;
         if(!air&&Math.abs(floor-z)>.48)continue;
-        reset();falling=false;flying=air;
+        reset();falling=false;flying=air;framing=null;exhibitPitch=0;
         world.pos=[tx,ty,air?Math.max(z,floor):floor];
         if(!separate){
           camera.yaw=world.heading=Math.atan2(-dx,-dy);
@@ -404,7 +457,11 @@
       const exit=()=>{dialog.close();resolve();};
       on(find('.walk-close'),'click',exit);
       on(canvas,'webglcontextlost',exit);
-      on(dialog,'cancel',e=>{e.preventDefault();exit();});
+      on(dialog,'cancel',e=>{
+        e.preventDefault();
+        if(stops.hidden)exit();
+        else{showStops(false);sites[1].focus();}
+      });
     });
     async function start(){
       world.night=night;
@@ -451,17 +508,31 @@
         if(!first&&site===0&&camera.pitch===(night?-.025:.065))view(false);
       });
       views.forEach((b,i)=>on(b,'click',()=>view(i===0)));
-      sites.forEach((b,i)=>on(b,'click',()=>travel(i)));
+      sites.forEach((b,i)=>on(b,'click',()=>{
+        if(i===1&&site===1){
+          showStops(stops.hidden);
+          if(!stops.hidden)stops.querySelector('button').focus({preventScroll:true});
+        }else travel(i);
+      }));
+      [...stops.children].forEach((b,i)=>on(b,'click',()=>{
+        travel(1,exhibits[i]);canvas.focus();
+      }));
+      function dismissStops(e){
+        if(!stops.hidden&&e.target!==sites[1]&&!stops.contains(e.target))showStops(false);
+      }
+      on(dialog,'pointerdown',dismissStops);
+      on(dialog,'focusin',dismissStops);
       on(window,'blur',reset);
       on(window,'pagehide',()=>{company?.close();company=null;});
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
         if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey||
-            (e.code==='Space'&&seasons.contains(e.target)))return;
+            (e.code==='Space'&&(seasons.contains(e.target)||stops.contains(e.target)||e.target===sites[1])))return;
         if(!/^(Space|Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
-        e.preventDefault();keys.add(e.code);
+        e.preventDefault();
+        if(!keys.has(e.code)){keys.add(e.code);showKeys();}
       });
-      on(window,'keyup',e=>keys.delete(e.code));
+      on(window,'keyup',e=>{if(keys.delete(e.code))showKeys();});
       for(const btn of dialog.querySelectorAll('[data-key]')){
         on(btn,'pointerdown',e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key);});
         on(btn,'lostpointercapture',()=>keys.delete(btn.dataset.key));

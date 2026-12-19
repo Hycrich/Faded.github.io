@@ -1,10 +1,11 @@
 // V14 uses metres, with Z up and the main stage to the north.
 window.createWalkWorld = function ({gl, program, camera}, asset) {
   const {batches,flights,lights,extra}=asset;
-  const vertices=batches.reduce((n,b)=>n+b[5],0)+extra[1];
+  const art=window.createParkInstallations();
+  const vertices=batches.reduce((n,b)=>n+b[5],0)+extra[1]+art.points.length/4;
   const xyz=new Float32Array(vertices*4);
   const colors=new Uint8Array(xyz.buffer);
-  const faces=new Uint32Array(batches.reduce((n,b)=>n+b[6],0)+extra[2]);
+  const faces=new Uint32Array(batches.reduce((n,b)=>n+b[6],0)+extra[2]+art.indices.length);
   let vertex=0,start=0,detailed=false;
   // Reverse the byte-lane and signed delta encoding from tools/pack_walk.py.
   function append({batches,bytes}){
@@ -34,7 +35,27 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         radius=Math.max(radius,a*a+b*b+c*c);
         for(let k=0;k<4;k++)colors[4*j+12+k]=rgba[p*10+6+k];
       }
-      for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
+      // Replace the old lettering and closed deer arches in both V14 LODs.
+      // Check palette and bounds together to preserve adjacent trusses.
+      const camp=Math.abs(x-68)<90&&Math.abs(y-546)<45;
+      const deer=Math.abs(x-251)<45&&Math.abs(y-54)<60;
+      if(kind<=0&&(camp||deer)){
+        const end=index+count;
+        count=0;
+        while(index<end){
+          const a=vertex+ids[index++],b=vertex+ids[index++],c=vertex+ids[index++];
+          const k=a*16+12;
+          if(camp&&colors[k]===255&&colors[k+1]===240&&colors[k+2]===200&&colors[k+3]===57)continue;
+          if(deer&&Math.abs(xyz[4*a]-251)<11&&Math.abs(xyz[4*a+1]-54)<23){
+            const arch=colors[k]===255&&colors[k+1]===236&&colors[k+2]===209&&colors[k+3]===7;
+            const strip=colors[k]===77&&colors[k+1]===235&&colors[k+2]===255&&colors[k+3]===96;
+            const tips=colors[k]===255&&colors[k+1]===220&&colors[k+2]===151&&colors[k+3]===154
+              &&xyz[4*a+1]<35&&xyz[4*a+2]>7&&xyz[4*a+2]<16;
+            if(arch||strip||tips)continue;
+          }
+          faces[start+count++]=a;faces[start+count++]=b;faces[start+count++]=c;
+        }
+      }else for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
       const group={kind,start,count,x,y,z,r:Math.sqrt(radius)};
       vertex+=n;start+=count;
       return group;
@@ -42,21 +63,28 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     return {groups,tail:bytes.slice(offset).buffer};
   }
   const {groups,tail:buffer}=append(asset);
+  // Static sculptures share the park mesh, shadows, weather and picking.
+  const normalStart=vertex+art.normals.start;
+  xyz.set(art.points,vertex*4);
+  for(let i=0;i<art.indices.length;i++)faces[start+i]=vertex+art.indices[i];
+  for(const g of art.groups)groups.push({...g,kind:1,start:start+g.start});
+  vertex+=art.points.length/4;start+=art.indices.length;
   let offset=0;
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
   // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
   let solid=groups.filter(g=>g.kind!==-1&&g.kind!==4);
   const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
+  const rotorAngle=(g,time)=>time*(.67+.17*Math.sin(g.y))+.17*Math.sin(time+g.z);
   function ray(origin,dir,limit,foot=false){
     const [ox,oy,oz]=origin,[du,dv,w]=dir;
     const radius=foot ? .18 : 0;
     let hit=limit;
     for(const g of solid){
-      if(!visibleAt(g.kind,world.night))continue;
+      if(g.decorative||!visibleAt(g.kind,world.night))continue;
       // Detailed terrain arrives after the rides. Start every batch in world
       // space so the previous carousel transform cannot move static surfaces.
-      let x=ox,y=oy,z=oz,u=du,v=dv;
+      let x=ox,y=oy,z=oz,u=du,v=dv,vertical=w;
       if(g.kind>=9){
         // Transform the query into the carousel's local frame, including rider bob.
         const a=world.time*.2856,c=Math.cos(a),s=Math.sin(a);
@@ -64,16 +92,22 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         y=430-s*(ox-26)+c*(oy-430);
         z=oz-(g.kind>=10?.27*Math.sin(world.time*2.3562+(g.kind-10)*1.5708):0);
         u=c*du+s*dv;v=c*dv-s*du;
+      }else if(g.rotor){
+        const a=rotorAngle(g,world.time),c=Math.cos(a),s=Math.sin(a);
+        const [cx,cz]=g.rotor;
+        x=cx+c*(ox-cx)+s*(oz-cz);z=cz+c*(oz-cz)-s*(ox-cx);
+        u=c*du+s*w;
+        vertical=c*w-s*du;
       }
       const dx=g.x-x,dy=g.y-y,dz=g.z-z;
-      const t=Math.min(hit,Math.max(0,dx*u+dy*v+dz*w));
-      if((dx-t*u)**2+(dy-t*v)**2+(dz-t*w)**2>(g.r+radius)**2)continue;
+      const t=Math.min(hit,Math.max(0,dx*u+dy*v+dz*vertical));
+      if((dx-t*u)**2+(dy-t*v)**2+(dz-t*vertical)**2>(g.r+radius)**2)continue;
       for(let i=g.start;i<g.start+g.count;i+=3){
         const a=faces[i]*4,b=faces[i+1]*4,c=faces[i+2]*4;
         const ax=xyz[a],ay=xyz[a+1],az=xyz[a+2];
         const bx=xyz[b]-ax,by=xyz[b+1]-ay,bz=xyz[b+2]-az;
         const cx=xyz[c]-ax,cy=xyz[c+1]-ay,cz=xyz[c+2]-az;
-        if(foot){
+        if(foot&&!g.rotor){
           // A small sole spans plank seams and stair edges. Reject vertical faces
           // and use distances to the three actual edges for narrow triangles.
           const rx=x-ax,ry=y-ay;
@@ -89,14 +123,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
           if(d>=0&&d<hit)hit=d;
           continue;
         }
-        const px=v*cz-w*cy,py=w*cx-u*cz,pz=u*cy-v*cx;
+        const px=v*cz-vertical*cy,py=vertical*cx-u*cz,pz=u*cy-v*cx;
         const det=bx*px+by*py+bz*pz;
         if(Math.abs(det)<1e-9)continue;
         const rx=x-ax,ry=y-ay,rz=z-az;
         const f=(rx*px+ry*py+rz*pz)/det;
         if(f< -1e-7||f>1.0000001)continue;
         const qx=ry*bz-rz*by,qy=rz*bx-rx*bz,qz=rx*by-ry*bx;
-        const h=(u*qx+v*qy+w*qz)/det;
+        const h=(u*qx+v*qy+vertical*qz)/det;
         if(h< -1e-7||f+h>1.0000001)continue;
         const d=(cx*qx+cy*qy+cz*qz)/det;
         if(d>.001&&d<hit)hit=d;
@@ -194,10 +228,16 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
     uniform highp sampler2D foliage;
     uniform vec3 blade[${bladeVertices}];
-    uniform float clock;uniform int ride;
-    out vec3 X;out vec4 M;out vec3 shade;
+    uniform float clock;uniform int ride;uniform vec3 rotor;
+    uniform highp sampler2D porcelainNormals;
+    uniform ivec2 porcelainRange;
+    out vec3 X,shade,smoothN;out vec4 M;
     void main(){
       X=p;M=tint;
+      smoothN=vec3(0.);
+      int idArt=gl_VertexID-porcelainRange.x;
+      if(ride==0&&idArt>=0&&idArt<porcelainRange.y)
+        smoothN=texelFetch(porcelainNormals,ivec2(idArt%512,idArt/512),0).xyz;
       if(ride==-1){
         int id=gl_VertexID/${bladeVertices};
         ivec2 at=ivec2((id%64)*3,id/64);
@@ -212,6 +252,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         vec3 sprig=vec3(dir*leaf.x+side*leaf.y,leaf.z+.065*wind*leaf.x);
         if(season==WINTER)sprig.z-=.21*leaf.x*leaf.x;
         X=root.xyz+sprig*size;
+      }else if(ride==-2){
+        float a=rotor.z;
+        X.xz=rotor.xy+mat2(cos(a),sin(a),-sin(a),cos(a))*(p.xz-rotor.xy);
       }else if(ride>=9){
         float a=clock*.2856;
         vec2 center=vec2(26,430);
@@ -220,7 +263,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
       shade=lightClip(X).xyz*.5+.5;gl_Position=project(X);
     }`,`
-    in vec3 X,shade;in vec4 M;
+    in vec3 X,shade,smoothN;in vec4 M;
     uniform vec3 eye,player,hue;uniform float night,clock,aerial;
     uniform sampler2D shadows,lights,weatherNoise;uniform highp usampler2D tiles;
     out vec4 color;
@@ -289,11 +332,17 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
     void main(){
       vec3 N=normalize(cross(dFdx(X),dFdy(X)));
+      bool curved=dot(smoothN,smoothN)>.1;
+      if(curved)N=normalize(smoothN)*sign(dot(smoothN,eye-X));
       float d=length(eye-X);
       float sh=1.;
       if(max(abs(shade.x-.5),abs(shade.y-.5))<.499){
-        for(int i=0;i<2;i++)for(int j=0;j<2;j++)
-          sh-=.17*step(texture(shadows,shade.xy+(vec2(i,j)-.5)/2048.).r+.0019,shade.z);
+        // A shadow texel spans 36 cm in the park. Soften the depth test
+        // on rounded sculptures to keep that grid off their shallow slopes.
+        for(int i=0;i<2;i++)for(int j=0;j<2;j++){
+          float delta=shade.z-texture(shadows,shade.xy+(vec2(i,j)-.5)/2048.).r;
+          sh-=.17*(curved?smoothstep(.0035,.011,delta):step(.0019,delta));
+        }
       }
       float sunlit=sh*max(0.,dot(N,normalize(vec3(-.46,-.58,1))));
       vec3 lit=vec3(.48,.54,.65)+vec3(1.02,.93,.78)*sunlit;
@@ -319,7 +368,39 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         grain=mix(patchNoise((X.xy+X.z)*39.),grain,smoothstep(14.,36.,d));
       vec3 base=M.rgb*M.rgb;
       if(season!=AUTUMN)base=seasonalSurface(base,N,grain);
+      // Blend ochre earth into the existing lawn beneath the ribs. Keep snow
+      // cover intact and let the original mesh determine the walking height.
+      if(X.z<.5&&abs(X.x-251.)<10.&&abs(X.y-54.)<28.&&M.g>M.r&&M.g>M.b&&M.a==0.){
+        vec2 q=abs(X.xy-vec2(251.,54.));
+        float edge=length(max(q-vec2(3.,20.),0.))+.95*patchNoise(X.xy*.78);
+        float bed=1.-smoothstep(4.45,5.87,edge);
+        vec3 sand=vec3(.63,.37,.187)*(.72+.22*patchNoise(X.xy*1.5)+.29*patchNoise(X.xy*19.));
+        if(season!=WINTER)base=mix(base,sand,bed);
+        float row=(X.y-34.-.48*sign(X.x-251.))/3.18;
+        vec2 foot=vec2((q.x-4.86)*.66,3.18*(row-clamp(round(row),0.,12.)));
+        base*=1.-.54*exp(-dot(foot,foot)*.97);
+      }
       vec3 c=base*(lit*(.93+.12*grain)+e*mix(.19,1.,night));
+      if(curved&&M.a*255.>21.5){
+        float pores=patchNoise(X.xy*23.+X.z*31.);
+        vec3 amber=vec3(.83,.47,.21)*exp(-X.z*.47);
+        float occlusion=smoothstep(.11,1.22,X.z);
+        vec3 fill=mix(vec3(.22,.17,.13),vec3(.5,.51,.57),N.z*.5+.5);
+        vec3 ivory=mix(fill+vec3(1.28,1.09,.83)*sunlit,lit+.19+amber,night);
+        c=base*ivory*(.69+.31*occlusion)*(.977+.046*pores);
+      }else if(curved){
+        vec3 V=normalize(eye-X);
+        vec3 H=normalize(V+normalize(vec3(-.46,-.58,1.)));
+        float gloss=pow(max(0.,dot(N,H)),48.)*sh;
+        float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
+        vec3 bounce=mix(vec3(.12,.13,.16),vec3(.17,.21,.28),.5+.5*N.z);
+        c=base*(lit*.89+bounce+night*.08)+vec3(.96,.95,1.)*gloss*.58+vec3(.28,.36,.5)*rim;
+      }
+      if(abs(M.a*255.-21.)<.1&&d<48.){
+        vec2 stitch=vec2(X.x+.45*X.y,X.z)*vec2(48.,87.);
+        float weave=sin(stitch.x+.85*sin(stitch.y))*.115+.057*sin(stitch.y);
+        c*=1.+weave*(1.-smoothstep(1.,3.,length(fwidth(stitch))));
+      }
       if(abs(X.x)<3.4&&abs(X.x)>3.1&&X.y>57.&&X.y<105.&&X.z<4.6&&e>1.){
         c=mix(vec3(.16,.12,.103),hue*(.47+.22*sin(X.y*.33-clock*3.)),night);
       }
@@ -369,6 +450,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   // patch in one batch, even on drivers that emulate instancing with draw loops.
   const instances=new Float32Array(64*56*12);
   texture(6,gl.RGBA32F,64*3,56,gl.RGBA,gl.FLOAT,null);
+  texture(7,gl.RGBA8_SNORM,512,art.normals.data.length/2048,gl.RGBA,gl.BYTE,art.normals.data);
+  gl.uniform2i(land.u.porcelainRange,normalStart,art.normals.count);
+  gl.uniform1i(land.u.porcelainNormals,7);
   gl.uniform3fv(land.u['blade[0]'],blades);
   for(const [i,name] of ['shadows','lights','tiles','fibre','weatherNoise','foliage'].entries())gl.uniform1i(land.u[name],i+1);
   const show=program(camera+`
@@ -582,7 +666,8 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null);
   }
   const rides=groups.filter(g=>g.kind>=9);
-  const terrain=groups.filter(g=>g.kind<4);
+  const terrain=groups.filter(g=>g.kind<4&&!g.rotor);
+  const rotors=groups.filter(g=>g.rotor);
   // One folded spray of leaves, instanced on the original crown triangles.
   // Keep the collision mesh and the streamed overview independent of this LOD.
   let lastPatch='',sprays=0;
@@ -731,6 +816,13 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     });
     if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
+    }
+    if(Math.hypot(cam.pos[0]-285,cam.pos[1]-135)<240+750*aerial){
+      gl.uniform1i(land.u.ride,-2);
+      for(const g of rotors){
+        gl.uniform3f(land.u.rotor,...g.rotor,rotorAngle(g,time));
+        gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
+      }
     }
     if(!aerial&&cam.pos[2]<90)drawFoliage(cam.pos);
     if(world.peers.size||(!first&&models.has(world.actor)&&cam.distance>1)){
