@@ -143,14 +143,41 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=steady'),load('walk/names.js'+revision)
+      load('world.js?v=seasons'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
     return data;
   };
-  window.prepareWalk=(renderer,data)=>{
+  const seasons=document.createElement('div');
+  seasons.className='park-seasons';
+  seasons.setAttribute('role','group');
+  seasons.setAttribute('aria-label','园区季节');
+  const seasonNames=['春','夏','秋','冬'];
+  window.prepareWalk=(renderer,data,park,render)=>{
     world=renderer.createGame(context=>window.createWalkWorld(context,data));
+    // Move this control with the canvas so both views share one selection.
+    const buttons=seasonNames.map((label,index)=>{
+      const b=document.createElement('button');
+      b.type='button';
+      b.textContent=label;
+      b.setAttribute('aria-label',label+'季');
+      b.onclick=event=>{
+        choose(buttons,index);
+        world.season=index;
+        try{localStorage.setItem('park-season',label);}catch{}
+        if(dialog.open&&event.detail)dialog.querySelector('canvas').focus();
+        render();
+      };
+      return b;
+    });
+    seasons.replaceChildren(...buttons);
+    let saved;
+    try{saved=localStorage.getItem('park-season');}catch{}
+    const index=seasonNames.indexOf(saved);
+    if(index>=0)world.season=index;
+    choose(buttons,world.season);
+    park.querySelector('.park-title').after(seasons);
   };
   let detail;
   function loadDetail(load){
@@ -368,6 +395,7 @@
       renderer.draw(entering?flyIn(canvas,progress):camera,night,time,false,!motion.matches,null,time,world);
       frame=requestAnimationFrame(tick);
     }
+    light.before(seasons);
     dialog.prepend(canvas);canvas.classList.add('walk-scene');
     dialog.classList.add('flying');
     status.textContent='';
@@ -428,7 +456,8 @@
       on(window,'pagehide',()=>{company?.close();company=null;});
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
-        if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey)return;
+        if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey||
+            (e.code==='Space'&&seasons.contains(e.target)))return;
         if(!/^(Space|Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
         e.preventDefault();keys.add(e.code);
       });
@@ -467,6 +496,7 @@
       world.releaseUnused();
       if(gallery.open)gallery.close();
       canvas.classList.remove('walk-scene');home.prepend(canvas);
+      home.querySelector('.park-title').after(seasons);
     }
   };
 })();

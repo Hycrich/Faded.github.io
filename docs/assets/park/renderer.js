@@ -4,6 +4,8 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
   const gl = canvas.getContext('webgl2', {alpha: false, antialias: true, powerPreference: 'high-performance'});
   if (!gl) throw Error('WebGL2 unavailable');
   const concertColors = `
+    uniform highp int season;
+    const int SPRING=0, SUMMER=1, AUTUMN=2, WINTER=3;
     uniform vec3 primaryLight, accentLight, beamA, beamB;
     uniform bool hasConcertLook;
     uniform float arrangement;
@@ -83,9 +85,24 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       if(festival){
         dark=mix(vec3(.145,.118,.246),vec3(.022,.026,.086),smoothstep(-.03,.65,h));
         dark+=vec3(.092,.036,.025)*exp(-h*4.)*wisps;
+        if(season==WINTER){
+          float overcast=(wisps-.45)*smoothstep(.02,.25,h);
+          day=mix(vec3(.86,.9,.95),vec3(.63,.72,.82),smoothstep(-.1,.68,h))+.14*overcast;
+          dark=mix(vec3(.22,.31,.44),vec3(.043,.077,.15),smoothstep(-.04,.63,h))+.055*overcast;
+        }else if(season==SPRING){
+          day=mix(vec3(1.,.87,.85),vec3(.48,.76,.89),smoothstep(-.02,.55,h));
+          day+=vec3(.23,.19,.18)*smoothstep(.39,.78,wisps)*smoothstep(.02,.25,h)+.32*pow(sun,24.);
+          dark+=vec3(.16,.048,.076)*exp(-h*5.);
+        }else if(season==SUMMER){
+          float clouds=smoothstep(.48,.68,wisps)*smoothstep(.015,.13,h);
+          day=mix(vec3(.73,.91,.99),vec3(.085,.47,.87),smoothstep(-.02,.52,h));
+          day=mix(day,vec3(1.,1.,.99),clouds)+.36*pow(sun,26.);
+          dark=mix(vec3(.066,.22,.29),vec3(.009,.028,.094),smoothstep(-.03,.48,h))+.04*clouds;
+        }
       }
       vec2 star=vec2(atan(d.y,d.x),asin(d.z))*340.;
-      dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
+      if(!festival||season!=WINTER)
+        dark+=smoothstep(.987,1.,hash(floor(star)))*(1.-smoothstep(.05,.4,length(fract(star)-.5)))*smoothstep(.02,.18,h)*.85;
       if(haikouNight)dark=mix(vec3(.105,.15,.235),vec3(.049,.075,.14),smoothstep(0.,.8,h));
       if(sunrise>.5){
         day=dawnLight(d,eye);
@@ -673,6 +690,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     const lens=[focalLength*height/width,focalLength];
     function use(p){
       const u=p.u;gl.useProgram(p.handle);gl.uniform3fv(u.eye??null,cam.pos);
+      if(u.season)gl.uniform1i(u.season,game?.season??2);
       gl.uniform3fv(u.forwardDir,forward);gl.uniform3fv(u.upDir,up);gl.uniform3fv(u.rightDir,right);
       gl.uniform1i(u.haikouNight??null,Number(look?.slot==='haikou' && night>.5));
       if(u.hasConcertLook){

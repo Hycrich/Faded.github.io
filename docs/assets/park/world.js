@@ -180,13 +180,39 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     detailed=true;
     shadows();gl.deleteFramebuffer(fb);gl.bindVertexArray(null);
   }
+  const blades=[];
+  for(let i=-2;i<=2;i++){
+    const theta=i*.58,dx=Math.cos(theta),dy=Math.sin(theta);
+    const length=1.-Math.abs(i)*.088,tip=.05+.16*Math.sin(i*3.7);
+    const point=(along,across,z)=>[dx*along*length-dy*across,dy*along*length+dx*across,z];
+    const base=point(-.05,0,-.045),left=point(.42,-.13,.135),right=point(.42,.13,.13);
+    const mid=point(.5,0,.23),end=point(1,0,tip);
+    blades.push(...base,...left,...mid,...mid,...left,...end,...mid,...end,...right,...right,...base,...mid);
+  }
+  const bladeVertices=blades.length/3;
   const land=program(camera+sun+`
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
+    uniform highp sampler2D foliage;
+    uniform vec3 blade[${bladeVertices}];
     uniform float clock;uniform int ride;
     out vec3 X;out vec4 M;out vec3 shade;
     void main(){
       X=p;M=tint;
-      if(ride>=9){
+      if(ride==-1){
+        int id=gl_VertexID/${bladeVertices};
+        ivec2 at=ivec2((id%64)*3,id/64);
+        vec4 root=texelFetch(foliage,at,0);
+        vec2 dir=texelFetch(foliage,at+ivec2(1,0),0).xy;
+        M=texelFetch(foliage,at+ivec2(2,0),0);
+        vec3 leaf=blade[gl_VertexID%${bladeVertices}];
+        float range=root.w<.6?18.:50.;
+        float size=root.w*(1.-smoothstep(range*.68,range,distance(root.xyz,eye)));
+        vec2 side=vec2(-dir.y,dir.x);
+        float wind=sin(dot(root.xy,vec2(.58,.37))+clock*1.63);
+        vec3 sprig=vec3(dir*leaf.x+side*leaf.y,leaf.z+.065*wind*leaf.x);
+        if(season==WINTER)sprig.z-=.21*leaf.x*leaf.x;
+        X=root.xyz+sprig*size;
+      }else if(ride>=9){
         float a=clock*.2856;
         vec2 center=vec2(26,430);
         X.xy=center+mat2(cos(a),sin(a),-sin(a),cos(a))*(p.xy-center);
@@ -196,11 +222,71 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }`,`
     in vec3 X,shade;in vec4 M;
     uniform vec3 eye,player,hue;uniform float night,clock,aerial;
-    uniform sampler2D shadows,lights;uniform highp usampler2D tiles;
+    uniform sampler2D shadows,lights,weatherNoise;uniform highp usampler2D tiles;
     out vec4 color;
     #define T clock
     #define beat (.5+.5*sin(vec2(4.,6.)*clock))
     ${window.walkAssets.names.screen}
+    // The V14 mesh stores a palette and emission byte, shared by both LODs.
+    // Keep the pattern in metres so it stays put as the camera moves.
+    float patchNoise(vec2 p){
+      return texture(weatherNoise,p/512.).r;
+    }
+    vec3 seasonalSurface(vec3 base,vec3 N,float grain){
+      ivec4 m=ivec4(round(M*255.));
+      bool water=m.rgb==ivec3(34,117,150)||m.rgb==ivec3(30,106,116);
+      bool leaves=(m.a==1||m.a==2)&&!water;
+      bool flowers=m.a==12&&m.r>125&&m.b>95;
+      bool turf=m.a==0&&m.g>m.r&&m.g>m.b;
+      bool ridge=m.rgb==ivec3(46,61,91);
+      bool cliff=X.y>390.&&m.a==0&&m.r>=60&&m.r<=110&&m.b>m.r&&m.g<105;
+      if(water){
+        float ripple=patchNoise(X.xy*vec2(.48,5.)+clock*.32);
+        vec3 lake=season==WINTER?vec3(.046,.13,.16):vec3(.03,.32,.39);
+        float reflection=pow(1.-abs(dot(N,normalize(eye-X))),3.);
+        return mix(lake,vec3(.61,.79,.9),reflection*.48)*(.82+.36*ripple);
+      }
+      vec2 p=X.xy+X.z*vec2(.41,.73);
+      if(season==WINTER){
+        if(m.a>15&&!flowers)return base;
+        float drift=.5*patchNoise(p*.26)+.3*patchNoise(p*1.5)+.2*patchNoise(p*7.);
+        float cover=smoothstep(.38,.94,N.z+.44*(drift-.5));
+        if(leaves||flowers){
+          base*=vec3(.53,.64,.78);
+          cover=smoothstep(.39,1.08,.52*N.z+drift+.34*(grain-.5));
+          cover*=m.a==2?.74:.9;
+        }else if(ridge||cliff){
+          vec2 rock=vec2(X.x+.63*X.y,X.z*2.7);
+          float ledge=patchNoise(rock*.14)*.65+patchNoise(rock*.63)*.35;
+          base=vec3(.059,.115,.16)*(.48+ledge);
+          cover=smoothstep(.52,1.28,.51*N.z+.47*drift+.6*ledge)*.74;
+        }else if(X.z<.5){
+          bool road=m.rgb==ivec3(47,58,74)||m.rgb==ivec3(90,79,107)||m.rgb==ivec3(60,74,94);
+          if(road)cover*=.09+.51*smoothstep(.36,.72,drift);
+          else cover*=mix(turf?.08:.38,1.,smoothstep(.27,.53,drift));
+        }
+        return mix(base,vec3(.88,.94,1.)*(.9+.17*drift),cover);
+      }
+      if(leaves||flowers||turf||ridge){
+        float variation=patchNoise(p*.23)*.66+patchNoise(p*2.4)*.34;
+        if(ridge)return mix(vec3(.035,.099,.1),vec3(.15,.31,.19),variation);
+        if(flowers)return season==SPRING?mix(vec3(.96,.26,.44),vec3(1.,.89,.8),variation)
+                                       :mix(vec3(.92,.35,.021),vec3(1.,.87,.18),variation);
+        // Flower clusters on low shrubs, with darker leaves showing underneath.
+        if(leaves&&m.a==2&&X.z<2.3&&N.z>.1){
+          float buds=smoothstep(.61,.8,patchNoise(p*9.)*.68+variation*.32);
+          vec3 petal=season==SPRING?vec3(1.,.49,.62):vec3(1.,.86,.21);
+          return mix(season==SPRING?vec3(.16,.39,.126):vec3(.024,.235,.096),petal,buds);
+        }
+        if(season==SPRING){
+          if(leaves&&m.a==1&&(m.r>90||m.g==104))
+            return mix(vec3(.87,.24,.42),vec3(1.,.85,.89),variation);
+          return mix(vec3(.073,.22,.09),vec3(.48,.73,.19),variation)*(.56+M.g);
+        }
+        return mix(vec3(.012,.125,.085),vec3(.13,.45,.09),variation)*(.38+M.g);
+      }
+      return base;
+    }
     void main(){
       vec3 N=normalize(cross(dFdx(X),dFdy(X)));
       float d=length(eye-X);
@@ -211,6 +297,8 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
       float sunlit=sh*max(0.,dot(N,normalize(vec3(-.46,-.58,1))));
       vec3 lit=vec3(.48,.54,.65)+vec3(1.02,.93,.78)*sunlit;
+      if(season==WINTER)lit=vec3(.63,.72,.84)+vec3(.83,.8,.75)*sunlit;
+      if(season==SUMMER)lit=vec3(.39,.5,.63)+vec3(1.33,1.17,.93)*sunlit;
       float e=M.a*255./32.;
       if(night>.5){
         lit=vec3(.084,.106,.208)*(.86+.35*N.z)+vec3(.19,.23,.36)*sunlit;
@@ -227,7 +315,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         lit+=hue*exp(-length(aisle)*1.6)*1.7;
       }
       float grain=fract(sin(dot(floor(X*8.),vec3(37.,63.,11.)))*894.21);
-      vec3 c=M.rgb*M.rgb*(lit*(.93+.12*grain)+e*mix(.19,1.,night));
+      if(season!=AUTUMN&&d<36.)
+        grain=mix(patchNoise((X.xy+X.z)*39.),grain,smoothstep(14.,36.,d));
+      vec3 base=M.rgb*M.rgb;
+      if(season!=AUTUMN)base=seasonalSurface(base,N,grain);
+      vec3 c=base*(lit*(.93+.12*grain)+e*mix(.19,1.,night));
       if(abs(X.x)<3.4&&abs(X.x)>3.1&&X.y>57.&&X.y<105.&&X.z<4.6&&e>1.){
         c=mix(vec3(.16,.12,.103),hue*(.47+.22*sin(X.y*.33-clock*3.)),night);
       }
@@ -244,7 +336,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
       c*=1.-.65*exp(-4.*dot(X.xy-player.xy,X.xy-player.xy)-3.*abs(X.z-player.z));
       vec3 fog=mix(vec3(.94,.86,.8),vec3(.13,.095,.19),night);
-      color=vec4(mix(sqrt(c/(1.+.45*c)),fog,1.-exp(-mix(.00155,.00039,aerial)*d)),1.);
+      float density=mix(.00155,.00039,aerial);
+      if(season==WINTER){fog=mix(vec3(.8,.87,.95),vec3(.2,.27,.39),night);density*=1.58;}
+      if(season==SPRING)fog=mix(vec3(1.,.88,.86),vec3(.24,.13,.26),night);
+      if(season==SUMMER){fog=mix(vec3(.72,.9,.98),vec3(.07,.19,.27),night);density*=.76;}
+      color=vec4(mix(sqrt(c/(1.+.45*c)),fog,1.-exp(-density*d)),1.);
     }`);
   const lightData=lights.flatMap(([x,y,z,r,g,b,p,s])=>[x,y,z,1.4*s*s+.23,r*p*.02,g*p*.02,b*p*.02,p]);
   texture(2,gl.RGBA32F,2,lights.length,gl.RGBA,gl.FLOAT,new Float32Array(lightData));
@@ -257,7 +353,24 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   const grain=new Uint8Array(512*512);
   for(let i=0;i<grain.length;i++)grain[i]=Math.random()*256;
   texture(4,gl.R8,512,512,gl.RED,gl.UNSIGNED_BYTE,grain);
-  for(const [i,name] of ['shadows','lights','tiles','fibre'].entries())gl.uniform1i(land.u[name],i+1);
+  // Seeded, smoothly filtered noise keeps the same snow banks on every visit.
+  let seed=42;
+  for(let i=0;i<grain.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    grain[i]=seed>>>24;
+  }
+  texture(5,gl.R8,512,512,gl.RED,gl.UNSIGNED_BYTE,grain);
+  gl.activeTexture(gl.TEXTURE5);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
+  // Three texels per spray (origin/scale, direction, material). Draw the whole
+  // patch in one batch, even on drivers that emulate instancing with draw loops.
+  const instances=new Float32Array(64*56*12);
+  texture(6,gl.RGBA32F,64*3,56,gl.RGBA,gl.FLOAT,null);
+  gl.uniform3fv(land.u['blade[0]'],blades);
+  for(const [i,name] of ['shadows','lights','tiles','fibre','weatherNoise','foliage'].entries())gl.uniform1i(land.u[name],i+1);
   const show=program(camera+`
     layout(location=0)in vec3 a;layout(location=1)in vec3 b;
     layout(location=2)in vec3 c;layout(location=3)in vec3 d;
@@ -470,6 +583,64 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   }
   const rides=groups.filter(g=>g.kind>=9);
   const terrain=groups.filter(g=>g.kind<4);
+  // One folded spray of leaves, instanced on the original crown triangles.
+  // Keep the collision mesh and the streamed overview independent of this LOD.
+  let lastPatch='',sprays=0;
+  function drawFoliage([x,y,z]){
+    const key=[Math.round(x/4),Math.round(y/4),Math.round(z/4),detailed].join('/');
+    gl.bindVertexArray(null);
+    if(lastPatch!==key){
+      lastPatch=key;sprays=0;
+      const distance2=(a,b,c)=>(a-x)**2+(b-y)**2+(c-z)**2;
+      const nearby=terrain.filter(g=>g.kind===0&&distance2(g.x,g.y,g.z)<(55+g.r)**2);
+      // Visit faces in distance bands, not mesh order. Dense hedges must not
+      // consume the entire budget on one side of a path.
+      const bands=Array.from({length:56},()=>[]);
+      for(const g of nearby)for(let i=g.start;i<g.start+g.count;i+=3){
+        const a=faces[i]*4,rgba=a*4+12,type=colors[rgba+3];
+        if((type!==1&&type!==2)||colors[rgba]===30)continue;
+        const d=Math.floor(Math.sqrt(distance2(xyz[a],xyz[a+1],xyz[a+2])));
+        if(d<bands.length)bands[d].push(i);
+      }
+      // Seed each triangle separately to keep branches fixed across cell changes.
+      let state;
+      const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)>>>8)/16777216;
+      outer:for(const band of bands)for(const i of band){
+        const a=faces[i]*4,rgba=a*4+12,type=colors[rgba+3];
+        const b=faces[i+1]*4,c=faces[i+2]*4;
+        const shrub=type===2&&Math.max(xyz[a+2],xyz[b+2],xyz[c+2])<2.4;
+        if(shrub&&distance2(xyz[a],xyz[a+1],xyz[a+2])>22**2)continue;
+        const ux=xyz[b]-xyz[a],uy=xyz[b+1]-xyz[a+1],uz=xyz[b+2]-xyz[a+2];
+        const vx=xyz[c]-xyz[a],vy=xyz[c+1]-xyz[a+1],vz=xyz[c+2]-xyz[a+2];
+        const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+        const area=Math.sqrt(nx*nx+ny*ny+nz*nz)*.5;
+        if(nz< -area||area<.002)continue;
+        state=Math.imul(i+1,2654435761);
+        const count=Math.floor(area*(shrub?14:.66)+random());
+        const yaw=Math.atan2(ny,nx);
+        for(let j=0;j<count;j++){
+          let u=random(),v=random();
+          if(u+v>1){u=1-u;v=1-v;}
+          const angle=yaw+(random()-.5)*(nz>1.5*area?6.28:1.7);
+          const k=sprays*12;
+          instances[k]=xyz[a]+u*ux+v*vx;
+          instances[k+1]=xyz[a+1]+u*uy+v*vy;
+          instances[k+2]=xyz[a+2]+u*uz+v*vz;
+          instances[k+3]=(shrub?.4:1.25)*(.73+random()*.6);
+          instances[k+4]=Math.cos(angle);instances[k+5]=Math.sin(angle);
+          for(let lane=0;lane<4;lane++)instances[k+8+lane]=colors[rgba+lane]/255;
+          if(++sprays===instances.length/12)break outer;
+        }
+      }
+      gl.activeTexture(gl.TEXTURE6);
+      if(sprays)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,64*3,Math.ceil(sprays/64),gl.RGBA,gl.FLOAT,instances);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    if(sprays){
+      gl.uniform1i(land.u.ride,-1);
+      gl.drawArrays(gl.TRIANGLES,0,bladeVertices*sprays);
+    }
+  }
   const emblem=groups.find(g=>g.kind===4);
   const marker=program(camera+`
     layout(location=0) in vec3 p;
@@ -493,6 +664,50 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       color=vec4(layer==0?edge:fill,1.);
     }
   `);
+  // A repeating volume of particles anchored in world space. The depth buffer
+  // hides flakes and petals behind buildings, trees and performers.
+  const weather=program(camera+`
+    uniform float clock,pixels;
+    out float opacity,angle;
+    float randomAt(float n){return fract(sin(n)*43758.5453);}
+    void main(){
+      float id=float(gl_VertexID)+1.;
+      float a=randomAt(id*13.7),b=randomAt(id*57.3),c=randomAt(id*5.9);
+      float phase=6.283*a+clock*(.7+b);
+      vec3 p=vec3(a,b,c)*32.;
+      if(season==SUMMER){
+        p.xy+=vec2(sin(phase),cos(phase*.6))*.55;
+        p.z=.35+4.8*c+.3*sin(phase*.82);
+      }else{
+        p.xy+=vec2(.43*clock+.42*sin(phase),.28*cos(phase));
+        p.z-=clock*(.78+.66*a)*(season==SPRING?.56:1.);
+      }
+      vec3 delta=mod(p-eye+16.,32.)-16.;
+      gl_Position=project(eye+delta);
+      float d=length(delta);
+      opacity=smoothstep(.36,1.7,d)*(1.-smoothstep(9.,16.,d));
+      float size=.024+.046*c;
+      if(season==SUMMER){
+        opacity*=pow(.5+.5*sin(phase*1.65),2.)*(1.-smoothstep(5.,10.,eye.z));
+        size=.16;
+      }
+      if(season==SPRING)size=.115;
+      gl_PointSize=clamp(pixels*size/max(gl_Position.w,.2),1.75,24.);
+      angle=phase*1.7;
+    }`,`
+    in float opacity,angle;uniform float night;out vec4 color;
+    void main(){
+      vec2 q=gl_PointCoord*2.-1.;
+      if(season==SUMMER){
+        color=vec4(1.,.96,.36,opacity*(exp(-dot(q,q)*5.)+.8*exp(-dot(q,q)*50.)));
+      }else if(season==SPRING){
+        q=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*q;
+        q.y*=1.2+1.45*abs(sin(angle*.66));
+        color=vec4(1.,.66+.16*q.x,.77,opacity*(1.-smoothstep(.43,.96,length(q))));
+      }else{
+        color=vec4(mix(vec3(1.),vec3(.78,.89,1.),night),opacity*(1.-smoothstep(.17,1.,length(q))));
+      }
+    }`);
   function draw({use,cam,forward,right,up,lens,height,night,time}){
     world.time=time;
     const aerial=cam.aerial||0;
@@ -517,6 +732,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     if(Math.hypot(cam.pos[0]-26,cam.pos[1]-430)<180+750*aerial)for(const g of rides){
       gl.uniform1i(land.u.ride,g.kind);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
     }
+    if(!aerial&&cam.pos[2]<90)drawFoliage(cam.pos);
     if(world.peers.size||(!first&&models.has(world.actor)&&cam.distance>1)){
       use(actor);gl.uniform3fv(actor.u.hue,hue);
       if(!first&&models.has(world.actor)&&cam.distance>1)character(world);
@@ -541,6 +757,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
       gl.drawArrays(gl.POINTS,0,points);gl.depthMask(true);gl.disable(gl.BLEND);
     }
+    if(world.season===3||world.season===0||(world.season===1&&night)){
+      gl.bindVertexArray(null);use(weather);
+      gl.uniform1f(weather.u.pixels,height*lens[1]*.5);
+      gl.enable(gl.BLEND);gl.depthMask(false);
+      gl.blendFunc(gl.SRC_ALPHA,world.season===1?gl.ONE:gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.POINTS,0,world.season===3?8400:world.season===0?1250:720);
+      gl.depthMask(true);gl.disable(gl.BLEND);
+    }
     if(goal){
       use(marker);gl.bindVertexArray(mesh);
       gl.uniform3fv(marker.u.goal,goal);
@@ -552,6 +776,6 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindVertexArray(null);
   }
   const world={draw,ray,addDetail,setModel,hasModel:id=>models.has(id),releaseUnused,peers:new Map(),
-    phase:0,speed:0,first:false,goal:null,time:2};
+    season:2,phase:0,speed:0,first:false,goal:null,time:2};
   return world;
 };

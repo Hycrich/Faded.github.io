@@ -299,12 +299,12 @@
       message.textContent=value===100?'正在准备场景…':'正在载入园区 '+value+'%';
     }
     const scene=coastal?load('coastal.js'):
-      load('game.js?v=steady').then(()=>window.loadWalkAssets(load,progress));
-    Promise.all([load('renderer.js?v=stream'),scene]).then(async([,data])=>{
+      load('game.js?v=seasons').then(()=>window.loadWalkAssets(load,progress));
+    Promise.all([load('renderer.js?v=seasons'),scene]).then(async([,data])=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark :
         {source:'V14',nozzles:window.walkAssets.world.nozzles,towers:window.walkAssets.world.towers});
       if(coastal)delete window.coastalPark;
-      else window.prepareWalk(renderer,data);
+      else window.prepareWalk(renderer,data,park,render);
       ready=true;
       await syncView();
     }).catch(error=>{console.warn('Concert park preview:',error);fallback();});

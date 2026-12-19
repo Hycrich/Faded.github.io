@@ -96,6 +96,42 @@ body.is-home .md-content__inner::before { display: none; }
   background: linear-gradient(140deg,#ffffff38,#ffffff09),#222c416b;
   backdrop-filter: blur(20px) saturate(150%); box-shadow: inset 0 1px 1px #fff9,0 5px 24px #15213429;
 }
+.park-visit .park-hud:has(.park-seasons) { display:flex; align-items:center; flex-wrap:wrap; column-gap:24px; }
+.park-visit .park-actions { flex-basis:100%; }
+.park-visit:has(.park-seasons [aria-label="冬季"][aria-pressed=true]):not(.concert-detail *)::after {
+  background:linear-gradient(0deg,#0f1c33dd,rgba(22,35,58,.55) 18%,transparent 47%);
+}
+.park-seasons {
+  position:relative; display:grid; grid-template-columns:repeat(4,1fr); padding:3px;
+  color:#fff; pointer-events:auto; border-radius:32px;
+}
+.park-hud .park-seasons {
+  margin-bottom:16px; background:#14203799; border:1px solid #ffffff70;
+  backdrop-filter:blur(16px); box-shadow:inset 0 1px 2px #fff3;
+}
+.park-visit:not(.is-ready) .park-seasons,.concert-detail .park-seasons,.coastal-visit .park-seasons { display:none; }
+.park-seasons::before {
+  content:""; position:absolute; inset:3px auto 3px 3px; width:calc(25% - 1.5px);
+  transform:translateX(calc(100% * var(--index))); background:#fff9ef; border-radius:50%;
+  transition:transform .35s cubic-bezier(.2,.8,.2,1);
+}
+.park-seasons:has([aria-label="春季"][aria-pressed=true])::before { background:#ffd5df; }
+.park-seasons:has([aria-label="夏季"][aria-pressed=true])::before { background:#baf2d2; }
+.park-seasons:has([aria-label="秋季"][aria-pressed=true])::before { background:#ffda96; }
+.park-seasons:has([aria-label="冬季"][aria-pressed=true])::before { background:#ceeaff; }
+:is(.park-visit,.sun-walk) .park-seasons button {
+  position:relative; width:38px; height:38px; padding:0; cursor:pointer;
+  border:0; border-radius:50%; background:none; color:inherit; font:inherit;
+  font-size:15px; font-weight:600; line-height:1;
+}
+.park-seasons button:hover { box-shadow:inset 0 0 0 1px #fffa; }
+:is(.park-visit,.sun-walk) .park-seasons [aria-pressed=true] { color:#172338; text-shadow:none; }
+@media(prefers-reduced-motion:reduce) { .park-seasons::before { transition:none; } }
+@media(max-width:480px) {
+  .park-visit .park-hud:has(.park-seasons) { align-items:start; flex-direction:column; }
+  .park-visit .park-actions { width:100%; flex-basis:auto; }
+  .park-hud .park-seasons { order:-1; margin-bottom:12px; }
+}
 html:has(.sun-walk[open]) { overflow:hidden; }
 .sun-walk {
   --glass: linear-gradient(152deg,#ffffff29,#fff1 50%,#dde9ff26),rgba(15,23,43,.57);
@@ -134,6 +170,10 @@ html:has(.sun-walk[open]) { overflow:hidden; }
 }
 .walk-bar nav,.walk-view,.cast-tabs { position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; }
 .walk-bar nav { position:absolute; left:50%; transform:translateX(-50%); }
+.walk-tools .park-seasons { margin-right:5px; background:#10172b55; }
+@media(max-width:1030px) {
+  .walk-bar nav { top:60px; }
+}
 .walk-view { flex-shrink:0; }
 :is(.walk-bar nav,.walk-view,.cast-tabs)::before {
   content:""; position:absolute; left:4px; top:4px; bottom:4px;
@@ -196,6 +236,7 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   .walk-bar nav { top:55px; }
   .walk-help { display:none; }
   .sun-walk button { font-size:13px; padding:9px 10px; }
+  .sun-walk .park-seasons button { width:33px; height:33px; font-size:14px; }
   .walk-touch button { padding:0; }
   .walk-bottom { gap:4px; bottom:max(12px,env(safe-area-inset-bottom)); }
   .sun-walk .walk-cast { padding:4px 9px 4px 4px; gap:5px; }
@@ -207,6 +248,10 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   .cast-list { grid-template-columns:repeat(auto-fill,minmax(91px,1fr)); gap:6px; }
   .cast-list button { padding:4px 3px 8px; font-size:12px; }
 }
+@media(max-width:490px) {
+  .walk-bar strong { display:none; }
+  .walk-bar { justify-content:center; }
+}
 @media(max-width:365px) {
   .walk-view button { padding:9px 5px; }
   .walk-cast img { width:30px; height:30px; }
@@ -217,6 +262,11 @@ html:has(.sun-walk[open]) { overflow:hidden; }
   .walk-bar nav { top:0; left:0; transform:none; }
   .walk-bottom { bottom:6px; }
   .walk-touch { bottom:75px; }
+}
+@media(max-height:480px) and (max-width:640px) {
+  .walk-bar nav { left:50%; transform:translateX(-50%); top:52px; }
+  .walk-bar strong { display:none; }
+  .walk-bar { justify-content:center; }
 }
 .walk-company {
   position:absolute; z-index:2; left:3%; top:max(84px,calc(env(safe-area-inset-top) + 62px));
