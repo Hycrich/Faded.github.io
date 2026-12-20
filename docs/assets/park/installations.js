@@ -21,6 +21,17 @@ window.createParkInstallations=function(){
   function point([x,y,z],color){
     vertices.push(x+origin[0],y+origin[1],z+origin[2],color);
   }
+  function box(cx,cy,cz,w,d,h,color){
+    const p=[cx,cy,cz],size=[w,d,h];
+    for(let i=0;i<3;i++)for(const s of [-1,1]){
+      const j=(i+1)%3,k=(i+2)%3;
+      grid(1,1,color,(u,v)=>{
+        const q=p.slice();
+        q[i]+=s*size[i]/2;q[j]+=(u-.5)*size[j];q[k]+=(v-.5)*size[k];
+        return q;
+      });
+    }
+  }
   function grid(cols,rows,color,at){
     const first=vertices.length/4;
     if(color===porcelain||color===bone)smooth.push({first,cols,rows});
@@ -577,17 +588,6 @@ window.createParkInstallations=function(){
     const enamel=paint(0xe8f3ff,8),marine=paint(0x173352,9),honey=paint(0xffb444,32);
     const vermilion=paint(0xe33938,18),pearl=paint(0xfff4cd,118),aqua=paint(0x58d8ff,84);
     const coral=paint(0xff6043,93),led=paint(0xffddaa,147);
-    function box(cx,cy,cz,w,d,h,color){
-      const p=[cx,cy,cz],size=[w,d,h];
-      for(let i=0;i<3;i++)for(const s of [-1,1]){
-        const j=(i+1)%3,k=(i+2)%3;
-        grid(1,1,color,(u,v)=>{
-          const q=p.slice();
-          q[i]+=s*size[i]/2;q[j]+=(u-.5)*size[j];q[k]+=(v-.5)*size[k];
-          return q;
-        });
-      }
-    }
     const polar=(d,r,a)=>[d,r*sin(a),-r*cos(a)];
     function hoop(d,r,w,color,n=120){
       grid(n,8,color,(u,v)=>polar(d+w*cos(v*tau),r+w*sin(v*tau),tau*u));
@@ -844,6 +844,62 @@ window.createParkInstallations=function(){
     mushroom(14.7,-1.6,2.51,1.43);
   });
   group(68,545.4,21.86,sign);
+  // Work in counter space first. Its top is 1.255 m above each kiosk's floor.
+  // Rotate the display with the same normal used by the market's arrival point.
+  function counter({type,n,dx,dy}){
+    const first=vertices.length;
+    const cream=paint(0xffefd4,24),red=paint(0xd63446,18),leaf=paint(0x297d60,13);
+    const flavors=[0xff8250,0x5eca9a,0xcd3658,0xf29169,0xffb9a2,0x706ae8,0xffc659,0xf96471,0x9ee4ad,0xf694c0];
+    for(const x of [-3.32,-2.42,-.84,.84,2.42,3.32]){
+      if(type<3){
+        const hot=type===2,h=hot?.42:type===0?.61:.72;
+        const cup=hot?cream:paint(type===0?0xd9801f:flavors[n],18);
+        rod([x,0,0],[x,0,h],.193,cup,10);
+        rod([x,0,.06],[x,0,.14],.2,hot?paint(0x985331,14):cream,10);
+        oval([x,0,h],[.206,.206,hot?.028:.075],hot?paint(0x653927,9):cream,10,4);
+        if(type===1){
+          rod([x,0,h],[x+.12,0,h+.32],.025,red,6);
+          oval([x-.16,-.06,h],[.128,.04,.128],paint(0xffb120,22),8,4);
+        }else{
+          tube([[x+.17,0,h-.06,.044],[x+.34,0,h-.08,.04],[x+.34,0,.14,.04],[x+.16,0,.1,.044]],cream,6,2);
+        }
+      }else if(type===3){
+        rod([x,0,0],[x,0,.33],.22,paint(0xb44d38,18),9);
+        rod([x,0,.29],[x,0,.36],.25,cream,9);
+        for(const k of [-1,0,1]){
+          const a=x+k*.24,z=.97-.25*Math.abs(k);
+          rod([x,0,.3],[a,0,z],.025,leaf,5);
+          const petals=paint(parseInt(parkMarket.blooms[n].slice(1),16),21);
+          for(let i=0;i<7;i++){
+            const t=tau*i/7;
+            oval([a+.14*sin(t),0,z+.14*cos(t)],[.091,.065,.091],petals,5,3);
+          }
+          oval([a,-.06,z],[.108,.066,.108],paint(0x7f4124,15),7,4);
+        }
+      }else if(type===4){
+        box(x,0,.35,.54,.39,.7,red);
+        oval([x,0,.69],[.27,.2,.14],red,10,5);
+        box(x,-.202,.56,.42,.02,.072,ink);
+        box(x,-.208,.28,.34,.02,.19,cream);
+        for(const side of [-1,1])rod([x+side*.17,-.224,.37],[x,-.224,.26],.013,red,4);
+      }else{
+        const h=.37+.19*(x>0?1:0)+.14*cos(4*x+n);
+        box(x,0,h/2,.64,.43,h,paint(0xd99154,19));
+        box(x,0,h/2,.085,.44,h+.012,cream);
+        box(x,0,h/2,.65,.079,h+.013,red);
+        box(x-.17,-.222,h*.72,.17,.016,.1,cream);
+      }
+    }
+    for(let i=first;i<vertices.length;i+=4){
+      const u=vertices[i]-origin[0],v=2.98-(vertices[i+1]-origin[1]);
+      vertices[i]=origin[0]-dy*u+dx*v;
+      vertices[i+1]=origin[1]+dx*u+dy*v;
+    }
+  }
+  for(const s of parkMarket.stalls)if(s.type<6){
+    group(s.x,s.y,1.255,()=>counter(s));
+    groups.at(-1).decorative=true;
+  }
   const points=new Float32Array(vertices);
   const packed=new Uint32Array(points.buffer);
   for(let i=3;i<vertices.length;i+=4)packed[i]=vertices[i];
