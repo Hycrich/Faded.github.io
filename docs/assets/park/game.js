@@ -197,7 +197,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=show'),load('installations.js?v=market'),load('market.js?v=market'),load('interactions.js?v=market'),load('walk/names.js'+revision)
+      load('world.js?v=steady'),load('installations.js?v=steady'),load('market.js?v=market'),load('interactions.js?v=market'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});

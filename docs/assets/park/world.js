@@ -7,7 +7,26 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   const colors=new Uint8Array(xyz.buffer);
   const faces=new Uint32Array(batches.reduce((n,b)=>n+b[6],0)+extra[2]+art.indices.length);
   let vertex=0,start=0,detailed=false;
+  // Long spans share a batch with the outer hills. At that scale even the
+  // fine grid merges the 18 mm plaza and the painted stripes into their base.
+  // Restore the original layer order before building shadows and walk surfaces.
+  function separatePaving(first,end){
+    for(let i=first;i<end;i++){
+      const a=4*i,z=xyz[a+2],k=4*a+12;
+      if(z<0||z>.1)continue;
+      const rgb=(colors[k]<<16)|(colors[k+1]<<8)|colors[k+2];
+      // Keep the original skirt below the tiled grass in installations.js.
+      if(rgb===0x415f46)xyz[a+2]=-1;
+      if(rgb===0x3c4a5e)xyz[a+2]=.018;            // concert plaza
+      if(rgb===0x2f3a4a&&z>.05)xyz[a+2]=.07;     // asphalt
+      if(rgb===0xffecd1&&z>.05)xyz[a+2]=.104;    // lane paint
+      if(rgb===0x5a4f6b&&z>.05)xyz[a+2]=.098;    // paths
+    }
+  }
   // Reverse the byte-lane and signed delta encoding from tools/pack_walk.py.
+  // Fine and coarse copies have identical integer origins but slightly
+  // different radii. Share one decision so they cannot overlap or leave gaps.
+  const cells=new Map();
   function append({batches,bytes}){
     let offset=0;
     function decode(count,width){
@@ -57,6 +76,13 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         }
       }else for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
       const group={kind,start,count,x,y,z,r:Math.sqrt(radius)};
+      if(kind<=0){
+        const key=x+4096*(y+4096*z);
+        if(!cells.has(key))cells.set(key,{wide:false,far:null});
+        group.cell=cells.get(key);
+        if(group.r>40)group.cell.wide=true;
+        if(kind===0&&group.r>40)separatePaving(vertex,vertex+n);
+      }
       vertex+=n;start+=count;
       return group;
     });
@@ -299,6 +325,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   const land=program(camera+sun+`
     layout(location=0) in vec3 p; layout(location=1) in vec4 tint;
     uniform highp sampler2D foliage;
+    uniform float leafBlend;
     uniform vec3 blade[${bladeVertices}];
     uniform float clock;uniform highp int ride;uniform vec3 rotor;
     uniform vec3 shift;
@@ -317,11 +344,13 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         int id=gl_VertexID/${bladeVertices};
         ivec2 at=ivec2((id%64)*3,id/64);
         vec4 root=texelFetch(foliage,at,0);
-        vec2 dir=texelFetch(foliage,at+ivec2(1,0),0).xy;
+        vec4 stem=texelFetch(foliage,at+ivec2(1,0),0);
+        vec2 dir=stem.xy;
         M=texelFetch(foliage,at+ivec2(2,0),0);
         vec3 leaf=blade[gl_VertexID%${bladeVertices}];
         float range=root.w<.6?18.:50.;
         float size=root.w*(1.-smoothstep(range*.68,range,distance(root.xyz,eye)));
+        size*=mix(stem.z,stem.w,leafBlend);
         vec2 side=vec2(-dir.y,dir.x);
         float wind=sin(dot(root.xy,vec2(.58,.37))+clock*1.63);
         vec3 sprig=vec3(dir*leaf.x+side*leaf.y,leaf.z+.065*wind*leaf.x);
@@ -511,9 +540,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         vec2 aisle=vec2(abs(X.x)-3.22,X.y-clamp(X.y,59.,105.));
         lit+=hue*exp(-length(aisle)*1.6)*1.7;
       }
-      float grain=fract(sin(dot(floor(X*8.),vec3(37.,63.,11.)))*894.21);
+      // Use the mipmapped, world-anchored noise on receding floors and walls.
+      vec2 grainUV=X.xy+X.z*vec2(.47,.86);
+      float grain=patchNoise(grainUV*8.);
       if(season!=AUTUMN&&d<36.)
-        grain=mix(patchNoise((X.xy+X.z)*39.),grain,smoothstep(14.,36.,d));
+        grain=mix(patchNoise(grainUV*39.),grain,smoothstep(14.,36.,d));
       vec3 base=M.rgb*M.rgb;
       if(season!=AUTUMN)base=seasonalSurface(base,N,grain);
       // Blend ochre earth into the existing lawn beneath the ribs. Keep snow
@@ -626,8 +657,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   gl.activeTexture(gl.TEXTURE0);
   // Three texels per spray (origin/scale, direction, material). Draw the whole
   // patch in one batch, even on drivers that emulate instancing with draw loops.
-  const instances=new Float32Array(64*56*12);
-  texture(6,gl.RGBA32F,64*3,56,gl.RGBA,gl.FLOAT,null);
+  const leafBudget=64*56;
+  const instances=new Float32Array(2*leafBudget*12);
+  texture(6,gl.RGBA32F,64*3,2*leafBudget/64,gl.RGBA,gl.FLOAT,null);
   texture(7,gl.RGBA8_SNORM,512,art.normals.data.length/2048,gl.RGBA,gl.BYTE,art.normals.data);
   gl.uniform2i(land.u.porcelainRange,normalStart,art.normals.count);
   gl.uniform1i(land.u.porcelainNormals,7);
@@ -982,13 +1014,19 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   const rotors=groups.filter(g=>g.rotor);
   // One folded spray of leaves, instanced on the original crown triangles.
   // Keep the collision mesh and the streamed overview independent of this LOD.
-  let lastPatch='',sprays=0;
+  let patch=null,sprays=0,outgoing=0,patchTime=0;
+  let roots=new Map(),nextRoots=new Map();
   function drawFoliage([x,y,z]){
-    const key=[Math.round(x/4),Math.round(y/4),Math.round(z/4),detailed].join('/');
     gl.bindVertexArray(null);
-    if(lastPatch!==key){
-      lastPatch=key;sprays=0;
-      const distance2=(a,b,c)=>(a-x)**2+(b-y)**2+(c-z)**2;
+    const distance2=(a,b,c)=>(a-x)**2+(b-y)**2+(c-z)**2;
+    const moved=patch?distance2(patch.x,patch.y,patch.z):Infinity;
+    if(moved>16||patch.detailed!==detailed||show.clock<patchTime){
+      // A hard leaf budget used to replace entire clumps on a single frame.
+      // Carry over shared stems and ease only the additions and removals.
+      const blend=moved<100&&show.clock>=patchTime;
+      if(blend)instances.copyWithin(leafBudget*12,0,sprays*12);
+      patch={x,y,z,detailed};patchTime=show.clock;
+      sprays=outgoing=0;nextRoots.clear();
       const nearby=terrain.filter(g=>g.kind===0&&distance2(g.x,g.y,g.z)<(55+g.r)**2);
       // Visit faces in distance bands, not mesh order. Dense hedges must not
       // consume the entire budget on one side of a path.
@@ -1025,17 +1063,32 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
           instances[k+2]=xyz[a+2]+u*uz+v*vz;
           instances[k+3]=(shrub?.4:1.25)*(.73+random()*.6);
           instances[k+4]=Math.cos(angle);instances[k+5]=Math.sin(angle);
+          const id=i*leafBudget+j;
+          nextRoots.set(id,k);
+          instances[k+6]=!blend||roots.has(id)?1:0;
+          instances[k+7]=1;
           for(let lane=0;lane<4;lane++)instances[k+8+lane]=colors[rgba+lane]/255;
-          if(++sprays===instances.length/12)break outer;
+          if(++sprays===leafBudget)break outer;
         }
       }
+      if(blend)for(const [id,offset] of roots){
+        if(nextRoots.has(id))continue;
+        const k=(sprays+outgoing++)*12,old=leafBudget*12+offset;
+        instances.copyWithin(k,old,old+12);
+        instances[k+6]=1;instances[k+7]=0;
+      }
+      [roots,nextRoots]=[nextRoots,roots];
       gl.activeTexture(gl.TEXTURE6);
-      if(sprays)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,64*3,Math.ceil(sprays/64),gl.RGBA,gl.FLOAT,instances);
+      const rows=Math.ceil((sprays+outgoing)/64);
+      if(rows)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,64*3,rows,gl.RGBA,gl.FLOAT,instances);
       gl.activeTexture(gl.TEXTURE0);
     }
-    if(sprays){
+    const t=Math.min(1,(show.clock-patchTime)/.18);
+    const count=sprays+(t<1?outgoing:0);
+    if(count){
       gl.uniform1i(land.u.ride,-1);
-      gl.drawArrays(gl.TRIANGLES,0,bladeVertices*sprays);
+      gl.uniform1f(land.u.leafBlend,t*t*(3-2*t));
+      gl.drawArrays(gl.TRIANGLES,0,bladeVertices*count);
     }
   }
   const emblem=groups.find(g=>g.kind===4);
@@ -1105,6 +1158,52 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         color=vec4(mix(vec3(1.),vec3(.78,.89,1.),night),opacity*(1.-smoothstep(.17,1.,length(q))));
       }
     }`);
+  // Resolve thin geometry after MSAA. A one-pixel highlight between two
+  // darker neighbours flickers as it crosses the sample grid. Keep broad
+  // gradients, flat colours and the character pass untouched.
+  const edgeResolve=program(`
+    void main(){
+      vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+      gl_Position=vec4(corner*2.-1.,0.,1.);
+    }`,`
+    uniform sampler2D frame;
+    out vec4 color;
+    float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    void main(){
+      vec2 px=1./vec2(textureSize(frame,0)),uv=gl_FragCoord.xy*px;
+      vec3 c=texture(frame,uv).rgb;
+      vec3 h=.5*(texture(frame,uv+vec2(px.x,0.)).rgb+texture(frame,uv-vec2(px.x,0.)).rgb);
+      vec3 v=.5*(texture(frame,uv+vec2(0.,px.y)).rgb+texture(frame,uv-vec2(0.,px.y)).rgb);
+      vec2 w=.27*smoothstep(vec2(.032),vec2(.16),abs(vec2(luma(h-c),luma(v-c))));
+      color=vec4(c+(h-c)*w.x+(v-c)*w.y,1.);
+    }`);
+  const resolved=gl.createTexture();
+  let frameWidth=0,frameHeight=0,canResolve=!!resolved;
+  function smoothEdges(){
+    if(!canResolve)return;
+    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+    const resized=w!==frameWidth||h!==frameHeight;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,resolved);
+    if(resized){
+      frameWidth=w;frameHeight=h;
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,w,h,0,gl.RGB,gl.UNSIGNED_BYTE,null);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    }
+    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
+    // The default buffer is opaque RGB. If a device cannot resolve it,
+    // preserve the original scene instead of sampling an empty texture.
+    if(resized&&gl.getError()!==gl.NO_ERROR){
+      canResolve=false;gl.deleteTexture(resolved);return;
+    }
+    gl.useProgram(edgeResolve.handle);gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.DEPTH_TEST);
+  }
   function draw({use,cam,forward,right,up,lens,height,night,time}){
     world.time=time;
     const aerial=cam.aerial||0;
@@ -1124,8 +1223,15 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       if(d< -g.r||Math.abs(x*right[0]+y*right[1])*lens[0]>d+kx*g.r||
          Math.abs(x*up[0]+y*up[1]+z*up[2])*lens[1]>d+ky*g.r)return false;
       if(g.kind>=1)return visibleAt(g.kind,night)&&d<(g.wheel?650:340)+g.r+700*aerial;
-      const far=x*x+y*y+z*z>10000;
-      const visible=g.kind===-2&&!detailed||(g.kind<0)===far;
+      // Long-span roads, floors and LED strips can pass under the camera
+      // even when their batch centre is hundreds of metres away. Their coarse
+      // copies round to 45 cm and collapse onto nearby walls and ground.
+      if(g.cell.wide)return g.kind===0;
+      // Switch to detail on approach, but wait until the player is farther
+      // away to switch back. Camera sway near a boundary must not swap meshes.
+      const radius=g.cell.far===false?144:120;
+      g.cell.far=x*x+y*y+z*z>radius*radius;
+      const visible=g.kind===-2&&!detailed||(g.kind<0)===g.cell.far;
       return visible && d<425+g.r+700*aerial && g.r>.002*d;
     });
     if(Math.hypot(cam.pos[0],cam.pos[1]-90)<410+700*aerial){
@@ -1160,6 +1266,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       }
     }
     if(!aerial&&cam.pos[2]<90)drawFoliage(cam.pos);
+    if(!aerial)smoothEdges();
     if(world.peers.size||(!first&&models.has(world.actor)&&cam.distance>1)){
       use(actor);gl.uniform3fv(actor.u.hue,hue);
       if(!first&&models.has(world.actor)&&cam.distance>1)character(world);

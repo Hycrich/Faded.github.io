@@ -844,6 +844,14 @@ window.createParkInstallations=function(){
     mushroom(14.7,-1.6,2.51,1.43);
   });
   group(68,545.4,21.86,sign);
+  // Replace the kilometre-wide lawn triangles with 50 m cells. Keep the
+  // patches small enough to cull when tracing footsteps and click targets.
+  for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+    const w=4250/8,d=3750/8;
+    group(350+(i-3.5)*w,-100+(j-3.5)*d,0,()=>{
+      grid(10,10,paint(0x415f46),(u,v)=>[(u-.5)*w,(v-.5)*d,0]);
+    });
+  }
   // Work in counter space first. Its top is 1.255 m above each kiosk's floor.
   // Rotate the display with the same normal used by the market's arrival point.
   function counter({type,n,dx,dy}){
