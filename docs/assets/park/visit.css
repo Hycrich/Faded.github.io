@@ -239,6 +239,64 @@ html:has(.sun-walk[open]) { overflow:hidden; }
 }
 .walk-status { position:absolute; z-index:2; left:50%; top:24%; transform:translate(-50%,-50%); padding:10px 20px; width:max-content; max-width:90%; }
 .walk-status:empty,.walk-touch { display:none; }
+.sun-walk.flying .walk-actions,.walk-actions [hidden] { display:none; }
+.walk-actions { position:absolute; inset:0; pointer-events:none; z-index:2; }
+.walk-actions :is(button,section,dialog) { pointer-events:auto; }
+.walk-actions :where(.action-toggle,section,.action-near,.hut-page) {
+  color:white; border:1px solid #ffffff4d; background:var(--glass);
+  box-shadow:var(--rim); backdrop-filter:blur(22px) saturate(145%); -webkit-backdrop-filter:blur(22px) saturate(145%);
+}
+.walk-actions .action-toggle,.walk-actions section {
+  position:absolute; top:50%; right:max(3%,env(safe-area-inset-right)); transform:translateY(-50%);
+}
+.walk-actions .action-toggle:not([hidden]) {
+  display:flex; align-items:center; gap:6px; padding:11px 15px; font-weight:650;
+}
+.action-toggle svg { width:20px; fill:#ffda85; stroke:#ffda85; stroke-width:1.5; }
+.walk-actions section:not([hidden]) {
+  display:flex; flex-direction:column; width:min(302px,93vw); max-height:calc(100dvh - 176px); overscroll-behavior:contain;
+  border-radius:24px; background:#101b32db; scrollbar-width:thin; padding:0 14px 10px; box-sizing:border-box;
+}
+.walk-actions header,.food-row { display:flex; align-items:center; justify-content:space-between; }
+.walk-actions header { font-weight:700; font-size:17px; padding-block:10px; }
+.action-list { overflow-y:auto; scrollbar-width:thin; scrollbar-color:#ffffff59 transparent; overscroll-behavior:contain; }
+.walk-actions section header { padding:7px 0; }
+.walk-actions header button { padding:2px 10px; font:23px/1.25 system-ui; }
+.action-list>div { padding:5px 0 7px; border-top:1px solid #ffffff24; }
+.action-list button[data-place] { display:flex; justify-content:space-between; align-items:center; width:100%; font-weight:700; padding:3px 3px 6px; }
+@media(max-height:675px) and (min-width:781px) {
+  .action-list>div:nth-child(n+3) { display:flex; align-items:center; justify-content:space-between; }
+  .action-list>div:nth-child(n+3) button[data-place] { display:grid; width:auto; text-align:left; gap:1px; padding:1px 3px; }
+  .action-list>div { padding:4px 0; }
+}
+.action-list small { color:#ffdb94; font-size:12px; font-weight:500; }
+.action-list>div>div { display:flex; gap:5px; flex-wrap:wrap; }
+.action-list button[data-action] { padding:7px 9px; background:#ffffff16; font-size:13px; }
+.walk-actions [data-action]:hover { background:#ffd78242; }
+.walk-actions .action-near:not([hidden]) {
+  position:absolute; top:55%; left:calc(50% + clamp(44px,8vw,118px)); transform:translateY(-40%);
+  display:grid; padding:4px; background:#132139cd; border-radius:20px; max-height:45%; overflow:auto; pointer-events:auto;
+}
+.walk-actions .action-near button { text-align:left; font-size:13px; padding:8px 11px; }
+.action-near button::before { content:"✦"; margin-right:6px; color:#ffda85; }
+.walk-actions .hut-page { width:min(340px,79vw); padding:8px 20px 20px; border-radius:24px; background:#18253bef; font:inherit; }
+.hut-page::backdrop { background:#070e2466; backdrop-filter:blur(5px); }
+.hut-body p,.food-row small { color:#ffe3a7; margin:4px 0 12px; font-size:13px; }
+.food-row { border-top:1px solid #ffffff30; padding:13px 0; gap:9px; }
+.food-row span { margin-right:auto; }
+.food-row small { display:block; margin:4px 0 0; }
+.food-row button,.memory button { background:#ffffff18; border-radius:12px; font:20px/1 system-ui; padding:9px 12px; }
+.memory { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+.memory button { min-height:min(60px,14vh); }
+.memory button:disabled { background:#ffe2a6; color:#673317; }
+.hut-body .hut-confirm { width:100%; margin-top:12px; background:#ffda85; color:#402810; text-shadow:none; font-weight:650; }
+.hut-confirm:disabled { opacity:.55; }
+@media(max-width:780px),(max-height:540px) {
+  .walk-actions .action-toggle { top:29%; }
+  .walk-actions section:not([hidden]) { max-height:74dvh; }
+  .walk-actions .action-near:not([hidden]) { left:auto; right:2%; top:50%; max-height:32dvh; }
+  .walk-actions .action-near button { padding:7px; font-size:12px; }
+}
 .sun-walk .walk-ride:not([hidden]) {
   position:absolute; z-index:2; bottom:max(106px,calc(env(safe-area-inset-bottom) + 84px));
   left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px;

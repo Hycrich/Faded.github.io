@@ -197,7 +197,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=wheel'),load('installations.js?v=wheel'),load('walk/names.js'+revision)
+      load('world.js?v=show'),load('installations.js?v=show'),load('interactions.js?v=show'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -382,17 +382,20 @@
     const distance=Math.hypot(dx,dy,dz);
     if(distance){
       const horizontal=Math.hypot(dx,dy);
-      const steps=Math.max(1,Math.ceil(horizontal/.32));
+      const steps=Math.max(1,Math.ceil(horizontal/(p[1]>119&&p[1]<145 ? .13 : .32)));
       let floor;
       for(let i=0;i<steps;i++){
         let step=horizontal/steps;
-        if(step&&!world.goal){
+        const stairs=world.show.open===1&&Math.abs(p[0])<1.74&&p[1]>132.5&&p[1]<141.4&&p[2]>=5.9;
+        if(step&&!world.goal&&!stairs){
           const available=world.ray([p[0],p[1],p[2]+.58],[dx/horizontal,dy/horizontal,0],step+.29);
           step=Math.max(0,available-.29);
         }
         p[0]=clamp(p[0]+dx*step/(horizontal||1),-345,490);
         p[1]=clamp(p[1]+dy*step/(horizontal||1),-385,610);
         floor=ground(p[0],p[1],p[2]);
+        if(stairs&&!flying&&p[1]>=133.14&&p[1]<143)
+          floor=6+.26*Math.min(30,1+Math.floor((p[1]-133.14)/.27));
         p[2]=clamp(p[2]+(flying?dz:-12*dt)/steps,floor,185);
         if(step===0&&horizontal)break;
       }
@@ -498,6 +501,9 @@
       light.textContent=night?'☾ 夜晚':'☀ 白天';
       light.setAttribute('aria-label',night?'切换至白天':'切换至夜晚');
     }
+    const actions=parkActions({dialog,canvas,world,on,travel,reset,camera,keys,
+      nightMode:()=>{night=1;toggle();},
+      stopFlight:()=>{flying=false;falling=true;}});
     function tick(now){
       if(!active())return;
       const dt=clamp((now-last)/1000,0,.12);last=now;
@@ -517,10 +523,11 @@
         if(!motion.matches)world.wheelAngle=Date.now()%period*2*Math.PI/period;
         else if(world.seat>=0)world.wheelAngle=(world.wheelAngle+dt*2000*Math.PI/period)%(2*Math.PI);
         steer(dt);
-        company?.update(camera,dt);
+        actions.update(dt);
+        company?.update(actions.cameraForShow(),dt);
       }
       if(!motion.matches)time+=dt;
-      renderer.draw(entering?flyIn(canvas,progress):camera,night,time,false,!motion.matches,null,time,world);
+      renderer.draw(entering?flyIn(canvas,progress):actions.cameraForShow(),night,time,false,!motion.matches,null,time,world);
       frame=requestAnimationFrame(tick);
     }
     light.before(seasons);
@@ -535,6 +542,7 @@
       on(canvas,'webglcontextlost',exit);
       on(dialog,'cancel',e=>{
         e.preventDefault();
+        if(actions.closeMenu())return;
         if(world.seat>=0&&stops.hidden)board();
         else if(stops.hidden)exit();
         else{showStops(false);sites[1].focus();}
@@ -581,6 +589,8 @@
         gallery.close();change(Number(card.dataset.actor),load);
       });
       on(light,'click',()=>{
+        if(night&&world.show.open>0&&world.pos[1]>132&&world.pos[1]<155&&Math.abs(world.pos[0])<5)
+          travel(0,[0,125,6,0]);
         night=1-night;toggle();
         if(!first&&site===0&&camera.pitch===(night?-.025:.065))view(false);
       });
@@ -608,7 +618,8 @@
       on(window,'pagehide',()=>{company?.close();company=null;});
       on(document,'visibilitychange',reset);
       on(dialog,'keydown',e=>{
-        if(gallery.open||entering||e.altKey||e.ctrlKey||e.metaKey||
+        if(gallery.open||actions.modal.open||entering||e.altKey||e.ctrlKey||e.metaKey||
+            (e.code==='Space'&&e.target.closest('.walk-actions'))||
             (e.code==='Space'&&(seasons.contains(e.target)||stops.contains(e.target)||e.target===rideButton||sites.includes(e.target))))return;
         if(!/^(Space|Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(e.code))return;
         e.preventDefault();
@@ -645,6 +656,7 @@
       await closed;
     }finally{
       ++session;++request;controller.abort();cancelAnimationFrame(frame);reset();
+      actions.dispose();
       setSeat(-1);
       company?.close();
       world.releaseUnused();

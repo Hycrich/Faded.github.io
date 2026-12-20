@@ -399,7 +399,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       float angle=u*6.2831853;
       sheet=vec2(u,fall);
       gl_Position=project(vec3(vec2(0.,43.)+13.4*vec2(cos(angle),sin(angle)),mix(25.47,5.3,fall)));
-    }`,`in vec2 sheet;uniform float clock;out vec4 color;
+    }`,`in vec2 sheet;uniform float clock,showAge;out vec4 color;
     void main(){
       float age=pow(max(sheet.y,.0001),1./1.65);
       float birth=clock-4.*age;
@@ -426,6 +426,10 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       float age=elapsed-random(id+42.)*.85-mod(jet,3.)*.22;
       if(hasConcertLook){
         if(arrangement==1.)age=elapsed-abs(jet-4.5)*.21-random(id+42.)*.65;
+      if(showAge>=0.){
+        float source=showAge-1.85*age;
+        intensity*=smoothstep(0.,.26,source)*(1.-smoothstep(6.5,7.,source));
+      }
         if(arrangement==2.)age=elapsed-jet*.15-random(id+42.)*.72;
       }
       float t=max(age,0.), flight=1.-exp(-.58*t);
@@ -733,13 +737,18 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       }
       gl.bindVertexArray(null);
     }
-    if(!coastal && night){gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(curtain);gl.drawArrays(gl.TRIANGLES,0,192*6);}
+    const curtainAge=game?game.show.age('curtain'):-1;
+    if(!coastal&&(game?curtainAge<9:night)){
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE);use(curtain);
+      gl.uniform1f(curtain.u.showAge,curtainAge);
+      if(game)gl.uniform1f(curtain.u.clock,curtainAge);
+      gl.drawArrays(gl.TRIANGLES,0,192*6);
+    }
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     if(!coastal && (!look || night)){use(particles);gl.uniform1f(particles.u.pixels,height*.69);gl.bindVertexArray(effects);
     // The game renders the V14 streamers in place of the preview's paper dots.
     if(!game)gl.drawArrays(gl.POINTS,0,seeds.length/6);
     else if(night){
-      gl.drawArrays(gl.POINTS,0,waterCount);
       gl.drawArrays(gl.POINTS,burstStart,seeds.length/6-burstStart);
     }
     gl.bindVertexArray(null);}

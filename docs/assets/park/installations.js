@@ -758,6 +758,63 @@ window.createParkInstallations=function(){
     group(x,y,z,gondola);
     groups.at(-1).cabin=true;
   }
+  // Satellite lift and V15's folding 30-step flight, in stage coordinates.
+  function moving(name,index,x,y,z,build){
+    group(x,y,z,build);
+    Object.assign(groups.at(-1),{motion:name,index});
+  }
+  function slab(w,d,h,color){
+    grid(4,3,color,(u,v)=>{
+      const k=Math.round(u*4)%4,s=v===0||v===1?0:.5;
+      return [(k===1||k===2?1:-1)*w*s,(k>=2?1:-1)*d*s,v<.5?-h:0];
+    });
+  }
+  const dark=paint(0x202333,2),rail=paint(0xb2c0d0,7),lamp=paint(0xffb85a,112);
+  moving('platform',0,0,43,5.33,()=>{
+    lathe([[-.29,0,0],[-.29,2.11,2.11],[0,2.11,2.11],[0,0,0]],dark,64);
+    ring([0,0,-.09],2.1,.061,lamp);
+    ring([0,0,0],1.9,.025,brass);
+  });
+  moving('column',0,0,43,5.33,()=>{
+    lathe([[-9.2,1.33,1.33],[-.27,1.33,1.33]],steel);
+    for(let i=1;i<=9;i++)ring([0,0,-i],1.35,.045,glow);
+  });
+  // A recessed sunrise panel moves on the ninth prism's carriage. Its ribs
+  // have physical depth so that the edge lights remain visible from the wings.
+  const champagne=paint(0xdb9f61,29),pearlLight=paint(0xffdf9e,85),bronze=paint(0x805742,19);
+  const tread=paint(0x626077,19);
+  moving('mast',0,0,149,7.5,()=>{
+    grid(1,1,paint(0xff9049,153),(u,v)=>[(u-.5)*5.72,0,v*25.8]);
+    for(const s of [-1,1]){
+      for(const [x,y,r,mat] of [[2.84,0,.085,champagne],[2.94,-.02,.037,pearlLight],[3.07,.01,.08,bronze],[3.16,.07,.03,lamp]]){
+        rod([s*x,y,0],[s*x,y,25.8],r,mat,12);
+      }
+      for(let i=0;i<26;i++){
+        rod([s*3.08,0,i],[s*3.08,.88,i+.51],.041,champagne);
+        rod([s*3.08,.88,i+.51],[s*3.08,0,i+1],.041,champagne);
+      }
+    }
+    for(const z of [0,25.8])rod([-3.12,0,z],[3.12,0,z],.065,pearlLight);
+  });
+  for(let i=0;i<30;i++){
+    moving('tread',i,0,133.14+.27*(i+.5),6+.26*(i+1),()=>{
+      slab(3.74,.274,.087,tread);
+      rod([-1.85,-.14,-.024],[1.85,-.14,-.024],.018,pearlLight,6);
+      for(const s of [-1,1]){
+        const x=s*1.89;
+        rod([x,-.135,-.26],[x,.135,0],.043,champagne,8);
+        rod([x,-.135,-.71],[x,.135,-.45],.036,rail,6);
+        rod([x,-.135,-.26],[x,.135,-.45],.032,rail,6);
+        rod([s*1.59,-.14,-.05],[s*1.8,-.14,-.05],.026,lamp);
+      }
+    });
+  }
+  moving('landing',0,0,142.12,13.8,()=>{
+    slab(3.94,1.76,.3,tread);
+    rod([-1.96,-.89,-.08],[1.96,-.89,-.08],.04,lamp);
+    for(const s of [-1,1])for(const x of [1.79,1.93])
+      rod([s*x,-.86,0],[s*x,.8,0],.018,x<1.9?champagne:pearlLight);
+  });
   const wheelStart=groups.length;
   ferrisWheel();
   for(let i=wheelStart;i<groups.length;i++)groups[i].wheel=true;
