@@ -101,26 +101,31 @@
 .concert-film {
   position: relative;
   width: 100%;
-  aspect-ratio: 2.12;
-  max-height: 72vh;
-  max-height: 72svh;
+  aspect-ratio: 16 / 9;
+  --border-height: clamp(48px, 5.2vw, 76px);
 }
 
 .concert-film video {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  -webkit-mask-image: linear-gradient(to bottom, black 64%, rgba(0,0,0,.85) 77%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 64%, rgba(0,0,0,.85) 77%, transparent 100%);
+  object-fit: contain;
+  /* Match the stem in flower-border.svg. The -21 viewBox offset moves it
+     down by 25% of the 84-unit tile, just like the flower overlay. */
+  --vine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -21 820 84'%3E%3Cfilter id='soft'%3E%3CfeGaussianBlur stdDeviation='0 9'/%3E%3C/filter%3E%3Cpath filter='url(%23soft)' transform='translate(0 -14)' d='M0 46C67 46 85 23 156 35S240 62 303 46S382 18 449 37S545 65 608 43S734 23 778 38Q801 46 820 46V-64H0Z'/%3E%3C/svg%3E");
+  --film-mask:
+    linear-gradient(black, black) top / 100% calc(100% - var(--border-height) + 1px) no-repeat,
+    var(--vine) center bottom / auto var(--border-height) repeat-x;
+  -webkit-mask: var(--film-mask);
+  mask: var(--film-mask);
 }
 
 .concert-film::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  height: clamp(48px, 5.2vw, 76px);
-  transform: translateY(50%);
+  height: var(--border-height);
+  transform: translateY(25%);
   background: url("flower-border.svg") repeat-x center / auto 100%;
   pointer-events: none;
 }
@@ -128,30 +133,50 @@
 .concert-film__controls {
   position: absolute;
   right: clamp(1rem, 4vw, 4rem);
-  bottom: 12%;
+  bottom: var(--border-height);
   display: flex;
   gap: .5rem;
 }
 
 .concert-film__controls[hidden] { display: none; }
 .concert-film__controls button {
+  position: relative;
+  isolation: isolate;
   border: 0;
   border-radius: 2rem;
-  background: rgba(56, 32, 53, .83);
-  color: #fff8f0;
+  background: transparent;
+  color: white;
+  text-shadow: 0 1px 4px #11192c85;
   cursor: pointer;
   font: inherit;
   font-size: 14px;
   min-height: 44px;
   padding: 0 1rem;
+  transition: scale .22s;
+}
+
+.concert-film__controls button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid #ffffff52;
+  border-radius: inherit;
+  background: var(--glass);
+  box-shadow: var(--rim);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  transition: background-color .24s;
+}
+
+.concert-film__controls button:hover::before { background-color: rgba(40, 55, 83, .65); }
+.concert-film__controls button:active { scale: .94; }
+@media (prefers-reduced-motion: reduce) {
+  .concert-film__controls button,
+  .concert-film__controls button::before { transition: none; }
 }
 
 .concert-film__controls button:focus-visible {
   outline: 3px solid #f6d77e;
   outline-offset: 3px;
-}
-
-@media (max-width: 760px) {
-  .concert-film { aspect-ratio: 16 / 9; }
-  .concert-film__controls { bottom: 8%; }
 }

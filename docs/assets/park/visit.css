@@ -133,9 +133,11 @@ body.is-home .md-content__inner::before { display: none; }
   .park-hud .park-seasons { order:-1; margin-bottom:12px; }
 }
 html:has(.sun-walk[open]) { overflow:hidden; }
-.sun-walk {
+.sun-walk, .concert-film__controls {
   --glass: linear-gradient(152deg,#ffffff29,#fff1 50%,#dde9ff26),rgba(15,23,43,.57);
   --rim: inset 0 1px 1px #ffffff68,inset 0 -1px 1px #ffffff20,0 8px 28px #09112830;
+}
+.sun-walk {
   --lens: linear-gradient(147deg,#ffffff5e,#fff2 51%,#ffffff42);
   position: fixed; inset: 0; width:100%; height:100%; max-width:none; max-height:none;
   margin:0; padding:0; overflow:hidden; border:0; color:#fff; background:#151a30;

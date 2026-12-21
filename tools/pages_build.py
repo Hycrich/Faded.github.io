@@ -1,6 +1,7 @@
 """Render Markdown with the archive layout and preserve published entry URLs."""
 import base64
 import re
+import shutil
 from pathlib import Path
 
 from mkdocs.exceptions import PluginError
@@ -15,8 +16,8 @@ SECTIONS = {
 }
 COMPONENT = re.compile(r"<!--\s*component:\s*([a-z][a-z0-9-]*)\s*-->")
 COMPONENT_ASSETS = {
-    "park": ("assets/park/visit.css?v=market", "assets/park/visit.js?v=steady"),
-    "concert-film": ("assets/concert/film.css", "assets/concert/film.js"),
+    "park": ("assets/park/visit.css?v=market-glass", "assets/park/visit.js?v=steady"),
+    "concert-film": ("assets/concert/film.css?v=15-vine", "assets/concert/film.js"),
     "intro": ("assets/introduction/intro.css",),
     "music-room": (
         "assets/music-room/flowers.css", "assets/music-room/concert.css",
@@ -80,6 +81,14 @@ def on_env(env, config, files):
 
 
 def on_post_build(config):
+    # Keep each Git blob small while serving a single seekable MP4.
+    film = Path(config.site_dir, "assets/concert/sunward-v15.mp4")
+    media = Path(__file__).resolve().parent.parent / "media"
+    with film.open("wb") as output:
+        for index in range(6):
+            with (media / f"{film.name}.part{index:02d}").open("rb") as part:
+                shutil.copyfileobj(part, output, length=1024 * 1024)
+
     # Browsers restrict fetch on file://. Only direct local previews load these scripts.
     root = Path(config.site_dir, "assets/park/walk")
     for name in ("arrival", "detail"):
