@@ -32,31 +32,6 @@
   --faded-line: rgba(255, 248, 240, .55);
 }
 
-:is(.top-strip, .faded-nav) [data-theme-toggle]:has(.theme-bouquet) {
-  display: grid;
-  place-items: center;
-  position: relative;
-  isolation: isolate;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-}
-
-:is(.top-strip, .faded-nav) [data-theme-toggle] .theme-face {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(255,248,240,.65);
-  background: #54374c;
-  color: #fff8f0;
-  transition: background .25s, transform .35s;
-}
-
 .theme-bouquet {
   position: absolute;
   inset: 0;
@@ -79,19 +54,20 @@
 .theme-bouquet i:nth-child(4) { --petal-position: 75%; --x: 2%; --y: 14%; --turn: 12deg; --delay: 190ms; }
 .theme-bouquet i:nth-child(5) { --petal-position: 100%; --x: -33%; --y: -124%; --turn: 26deg; --delay: 240ms; }
 
-:is([data-theme-toggle], .concert-detail__close):is(:hover, :focus-visible) .theme-bouquet i {
+:is([data-theme-toggle], .concert-detail__close):is(:hover, :focus-visible, .is-blooming) .theme-bouquet i {
   opacity: 1;
   transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1);
   transition: opacity .35s ease var(--delay), transform .65s cubic-bezier(.2,.85,.3,1.2) var(--delay);
 }
-:is(.top-strip, .faded-nav) [data-theme-toggle]:is(:hover, :focus-visible) .theme-face {
-  background: #ad4e61;
-  transform: rotate(-12deg);
+@media (hover: none) {
+  .intro-theme:hover:not(.is-blooming, :focus-visible) .theme-bouquet i {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-30deg) scale(.18);
+    transition: opacity .2s, transform .32s;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .theme-bouquet i, :is(.top-strip, .faded-nav) [data-theme-toggle] .theme-face {
-    transition: none !important;
-  }
+  .theme-bouquet i { transition: none !important; }
 }
 
 @media (min-width: 1220px) {

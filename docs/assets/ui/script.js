@@ -21,14 +21,34 @@ document.querySelectorAll("[data-page-link]").forEach((link) => {
   link.classList.toggle("is-active", link.dataset.pageLink === page);
 });
 
-document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
-  const next = shell.dataset.theme === "dark" ? "light" : "dark";
-  shell.dataset.theme = next;
-  window.localStorage.setItem("faded-theme", next);
-});
+const themeToggle = document.querySelector("[data-theme-toggle]");
+if (shell && themeToggle) {
+  let bloomTimer;
+  function applyTheme(theme) {
+    shell.dataset.theme = theme;
+    const dark = theme === "dark";
+    const action = dark ? "切换到浅色模式" : "切换到深色模式";
+    themeToggle.title = action;
+    if (themeToggle.matches('[role="switch"]')) {
+      themeToggle.setAttribute("aria-checked", String(dark));
+    } else {
+      themeToggle.setAttribute("aria-label", action);
+    }
+  }
 
-const savedTheme = window.localStorage.getItem("faded-theme");
-if (savedTheme && shell) shell.dataset.theme = savedTheme;
+  applyTheme(localStorage.getItem("faded-theme") === "dark" ? "dark" : "light");
+  themeToggle.addEventListener("click", () => {
+    const next = shell.dataset.theme === "dark" ? "light" : "dark";
+    shell.classList.add("theme-interactive");
+    applyTheme(next);
+    if (themeToggle.classList.contains("intro-theme")) {
+      themeToggle.classList.add("is-blooming");
+      clearTimeout(bloomTimer);
+      bloomTimer = setTimeout(() => themeToggle.classList.remove("is-blooming"), 1250);
+    }
+    localStorage.setItem("faded-theme", next);
+  });
+}
 
 const bannerMessage = document.querySelector(".top-strip span:nth-child(2)");
 if (bannerMessage) {
