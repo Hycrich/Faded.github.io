@@ -29,11 +29,7 @@ if (shell && themeToggle) {
     const dark = theme === "dark";
     const action = dark ? "切换到浅色模式" : "切换到深色模式";
     themeToggle.title = action;
-    if (themeToggle.matches('[role="switch"]')) {
-      themeToggle.setAttribute("aria-checked", String(dark));
-    } else {
-      themeToggle.setAttribute("aria-label", action);
-    }
+    themeToggle.setAttribute("aria-checked", String(dark));
   }
 
   applyTheme(localStorage.getItem("faded-theme") === "dark" ? "dark" : "light");
@@ -41,11 +37,9 @@ if (shell && themeToggle) {
     const next = shell.dataset.theme === "dark" ? "light" : "dark";
     shell.classList.add("theme-interactive");
     applyTheme(next);
-    if (themeToggle.classList.contains("intro-theme")) {
-      themeToggle.classList.add("is-blooming");
-      clearTimeout(bloomTimer);
-      bloomTimer = setTimeout(() => themeToggle.classList.remove("is-blooming"), 1250);
-    }
+    themeToggle.classList.add("is-blooming");
+    clearTimeout(bloomTimer);
+    bloomTimer = setTimeout(() => themeToggle.classList.remove("is-blooming"), 1250);
     localStorage.setItem("faded-theme", next);
   });
 }

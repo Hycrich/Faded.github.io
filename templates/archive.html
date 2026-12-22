@@ -23,7 +23,7 @@
     <link rel="preload" as="script" href="{{ 'assets/park/walk/world.js?v=stream' | url }}">
   {% endif %}
   <link rel="stylesheet" href="{{ 'assets/fonts/fonts.css' | url }}">
-  <link rel="stylesheet" href="{{ 'assets/ui/styles.css' | url }}?v=day-night">
+  <link rel="stylesheet" href="{{ 'assets/ui/styles.css' | url }}?v=shared-switch">
   {% for asset in component_styles %}
     <link rel="stylesheet" href="{{ asset | url }}">
   {% endfor %}
@@ -35,7 +35,7 @@
       <span>{{ (meta.banner or "FADED / " ~ section_label | upper) | e }}</span>
       <span>{{ (meta.prompt or section_label | upper) | e }} <b>{{ (meta.prompt_symbol or "↗") | e }}</b></span>
       {% if layout != 'home' %}
-        <button class="theme-button" type="button" data-theme-toggle aria-label="切换深色模式">◐</button>
+        {% include "components/theme-toggle.html" %}
       {% endif %}
     </header>
     <main class="site-main">
@@ -72,7 +72,7 @@
   {% if "assets/ui/about.js" in component_scripts %}
     {% include "components/signal-dialog.html" %}
   {% endif %}
-  <script defer src="{{ 'assets/ui/script.js' | url }}?v=day-night"></script>
+  <script defer src="{{ 'assets/ui/script.js' | url }}?v=shared-switch"></script>
   {% for asset in component_scripts %}
     <script defer src="{{ asset | url }}"></script>
   {% endfor %}

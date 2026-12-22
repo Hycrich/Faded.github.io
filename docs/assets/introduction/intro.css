@@ -75,50 +75,6 @@
   position: absolute;
   top: clamp(36px, 3.8vw, 54px);
   right: clamp(32px, 4vw, 56px);
-  width: clamp(82px, 8vw, 100px);
-  min-height: 44px;
-  padding: 0;
-  border: none;
-  border-radius: 99px;
-  background: none;
-  cursor: pointer;
-  isolation: isolate;
-  -webkit-tap-highlight-color: transparent;
-}
-.intro-theme:focus-visible { outline: 2px solid var(--intro-accent); outline-offset: 5px; }
-.intro-theme .theme-bouquet i { width: 32%; }
-.intro-theme .theme-bouquet i:nth-child(1) { --x: -203%; --y: -118%; }
-.intro-theme .theme-bouquet i:nth-child(2) { --x: 112%; --y: -92%; }
-.intro-theme .theme-bouquet i:nth-child(3) { --x: -175%; --y: 32%; }
-.intro-theme .theme-bouquet i:nth-child(4) { --x: 50%; --y: 43%; }
-.intro-theme .theme-bouquet i:nth-child(5) { --x: -33%; --y: -148%; }
-.theme-sky {
-  display: block;
-  position: relative;
-  width: 100%;
-  border-radius: inherit;
-  box-shadow: 0 0 0 1px #c1755670, 0 0 0 4px #fff9eb, 0 5px 14px #9a53493b;
-  transition: box-shadow .5s, scale .25s;
-}
-.intro-theme:hover .theme-sky { scale: 1.035; }
-.intro-theme:active .theme-sky { scale: .96; }
-.theme-ridge { fill: #ec946f; }
-.theme-hill { fill: #c6605e; }
-.theme-stars, .theme-moon { opacity: 0; }
-.theme-sun, .theme-moon { transform-origin: 23px 23px; }
-.theme-moon { transform: rotate(-75deg) scale(.5); }
-[data-theme="dark"] .theme-sky {
-  box-shadow: 0 0 0 1px #e6c9fc88, 0 0 0 4px #45334f, 0 5px 18px #120e26a6;
-}
-[data-theme="dark"] .theme-ridge { fill: #514279; }
-[data-theme="dark"] .theme-hill { fill: #322949; }
-[data-theme="dark"] .theme-stars { opacity: 1; }
-[data-theme="dark"] .theme-clouds { opacity: 0; transform: translateX(14px); }
-[data-theme="dark"] .theme-orb { transform: translateX(50px); }
-[data-theme="dark"] .theme-sun { opacity: 0; transform: rotate(95deg) scale(.5); }
-[data-theme="dark"] .theme-moon { opacity: 1; transform: none; }
-.theme-interactive .theme-sky :is(g, path) {
-  transition: transform .62s cubic-bezier(.22,.8,.24,1), opacity .48s ease, fill .55s ease;
 }
 
 @media (min-width: 681px) and (max-width: 960px) {

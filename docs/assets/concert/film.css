@@ -32,44 +32,6 @@
   --faded-line: rgba(255, 248, 240, .55);
 }
 
-.theme-bouquet {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.theme-bouquet i {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 62%;
-  aspect-ratio: 1;
-  background: url("garland.svg#flowers") no-repeat var(--petal-position) center / 500% 100%;
-  opacity: 0;
-  transform: translate(-50%, -50%) rotate(-30deg) scale(.18);
-  transition: opacity .2s, transform .32s;
-}
-.theme-bouquet i:nth-child(1) { --petal-position: 0%; --x: -122%; --y: -99%; --turn: -16deg; --delay: 0ms; }
-.theme-bouquet i:nth-child(2) { --petal-position: 25%; --x: 26%; --y: -76%; --turn: 18deg; --delay: 70ms; }
-.theme-bouquet i:nth-child(3) { --petal-position: 50%; --x: -112%; --y: 4%; --turn: -25deg; --delay: 130ms; }
-.theme-bouquet i:nth-child(4) { --petal-position: 75%; --x: 2%; --y: 14%; --turn: 12deg; --delay: 190ms; }
-.theme-bouquet i:nth-child(5) { --petal-position: 100%; --x: -33%; --y: -124%; --turn: 26deg; --delay: 240ms; }
-
-:is([data-theme-toggle], .concert-detail__close):is(:hover, :focus-visible, .is-blooming) .theme-bouquet i {
-  opacity: 1;
-  transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1);
-  transition: opacity .35s ease var(--delay), transform .65s cubic-bezier(.2,.85,.3,1.2) var(--delay);
-}
-@media (hover: none) {
-  .intro-theme:hover:not(.is-blooming, :focus-visible) .theme-bouquet i {
-    opacity: 0;
-    transform: translate(-50%, -50%) rotate(-30deg) scale(.18);
-    transition: opacity .2s, transform .32s;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .theme-bouquet i { transition: none !important; }
-}
-
 @media (min-width: 1220px) {
   .faded-home > .faded-nav { padding-inline: calc((100% - 1220px) / 2 + 28px); }
 }
