@@ -38,17 +38,15 @@
         return [0,6.08-roll+steps*.27*fold,steps*.26*fold];
       }
       if(name==='trophy'){
-        // Show the V18 cup with the rings and follow the rider's lift.
-        const age=show.age('rings');
-        if(age>=11)return null;
-        return [0,0,show.height()-3.37*(1-smooth(age/2.42)+smooth((age-8.58)/2.42))];
+        const pose=championPose.timing(show.award??0);
+        return [0,-pose.forward,show.height()+.57+pose.lift];
       }
       if(name==='platform')return [0,0,show.height()];
       if(name==='column')return [0,0,show.height()];
       if(name==='halo')return [0,0,-show.drop[index]];
       return [0,0,0];
     };
-    show.height=()=>smooth(show.lift)*9;
+    show.height=()=>show.award==null?smooth(show.lift)*9:championPose.timing(show.award).deck;
     return show;
   };
 
@@ -66,7 +64,7 @@
 
   const places={
     stage:['主舞台',0,[0,77,4.5,0,.05]],
-    deck:['延伸台中心',0,[0,43,5.3,0,.12]],
+    deck:['延伸台中心',0,[0,41.82,5.33,0,.12]],
     screen:['主舞台大屏',0,[0,125,6,0,.28]],
     tree:['乌托邦神树',1,[285,29,.2,0,.19]],
     hut:['乌托邦小屋',1],
@@ -86,11 +84,14 @@
     split:[0,110,10,0,.31,5.6],lift:[0,27,9,0,.13,5],
     sky:[0,-47,37,0,.28,13],sparks:[285,9,6,0,.18,8]
   };
-  window.parkActions=({dialog,canvas,world,on,travel,reset,stopFlight,nightMode,keys,camera})=>{
+  window.parkActions=({loadTeam,dialog,canvas,world,on,travel,reset,stopFlight,nightMode,keys,camera})=>{
     const show=world.show;
     const host=document.createElement('div');
     host.className='walk-actions';
     host.innerHTML=`
+      <button hidden class="cup-action" data-action="cup">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v4c0 5-3 8-6 8s-6-3-6-8zM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-4 1h8"/></svg>
+        <span>举起奖杯</span></button>
       <button class="action-toggle" aria-controls="action-menu" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q11 11 19 12Q11 13 10 21Q9 13 1 12Q9 11 10 3ZM19 1V7M16 4H22M19 16V22M16 19H22"/></svg>互动</button>
       <section id="action-menu" hidden><header>园区互动<button aria-label="收起互动菜单">×</button></header>
@@ -102,6 +103,9 @@
     dialog.append(host);
     const get=s=>host.querySelector(s);
     const toggle=get('.action-toggle'),menu=get('section'),list=get('.action-list'),near=get('.action-near');
+    const cup=get('.cup-action'),label=cup.querySelector('span');
+    let loading=null;
+    const canLift=()=>championPose.eligible(world.actor)&&world.seat<0;
     const hut=get('dialog');
     const market=parkMarket.create(hut,s=>{
       cancel();reset();travel(1,s.spot);
@@ -124,17 +128,22 @@
     function render(){
       stall=parkMarket.nearest(world.pos);
       active=nearby(world.pos,stall);
-      const state=[active.join(),world.night,show.raising,show.opening,!!dance,world.seat].join('/');
+      const holding=world.cupStart!=null;
+      cup.hidden=!canLift()||!menu.hidden||hut.open;
+      const title=loading?'队员入场中…':holding?'放下奖杯':'举起奖杯';
+      if(label.textContent!==title)label.textContent=title;
+      const state=[canLift(),title,active.join(),world.night,show.raising,show.opening,!!dance,world.seat].join('/');
       if(signature!==state){
         signature=state;
-        list.innerHTML=Object.entries(places).map(([key,[name]])=>{
+        const team=canLift()?'<div><b>天霸专属</b> <button data-action="cup">'+title+'</button></div>':'';
+        list.innerHTML=team+Object.entries(places).map(([key,[name]])=>{
           const local=active.includes(key)&&world.seat<0;
           const dark=afterDark.includes(key)&&!world.night;
           return '<div><button data-place="'+key+'">'+name+'<small>'+(dark?'夜晚 · ': '')+(local?'附近':'前往 ›')+'</small></button>'+
             '<div>'+buttons(key)+'</div></div>';
         }).join('');
       }
-      const idle=world.speed<.09&&!world.goal&&world.seat<0&&menu.hidden&&!hut.open&&!shot;
+      const idle=!holding&&world.speed<.09&&!world.goal&&world.seat<0&&menu.hidden&&!hut.open&&!shot;
       const visible=idle?active.filter(k=>world.night||!afterDark.includes(k)):[];
       const sig=[visible.join(),show.raising,show.opening,!!dance,stall?.id].join('/');
       near.hidden=!visible.length;
@@ -147,7 +156,36 @@
       travel(site,pos);
       camera.pitch=pos[4];
     }
-    function perform(id){
+    async function perform(id){
+      if(id==='cup'){
+        if(!canLift())return;
+        const starting=world.cupStart==null&&!loading;
+        cancel();reset();
+        if(starting){
+          const ticket=loading={actor:world.actor};
+          render();
+          try{await loadTeam();}
+          catch(error){
+            if(loading===ticket){
+              loading=null;
+              dialog.querySelector('.walk-status').textContent='队员加载失败，请重新举杯';
+              render();
+            }
+            return;
+          }
+          if(loading!==ticket||ticket.actor!==world.actor||!canLift())return;
+          loading=null;
+          dialog.querySelector('.walk-status').textContent='';
+          show.raising=false;show.lift=0;
+          travel(0,[0,43.34,5.33,Math.PI,0]);
+          world.pos=[0,43.34,5.33];world.heading=Math.PI;
+          world.cupStart=performance.now();show.award=0;
+
+          world.speed=0;world.wave=0;world.say=0;
+        }
+        render();return;
+      }
+      if(loading||world.cupStart!=null)cancel();
       if(id==='guide'||id==='enter'){
         const current=parkMarket.nearest(world.pos);
         cancel();reset();
@@ -162,7 +200,7 @@
       if(id!=='dance')cancel();
       if(id==='lift'){
         show.raising=!show.raising;
-        world.pos=[0,43,5.33+show.height()];
+        world.pos=[0,41.82,5.33+show.height()];
       }else if(id==='split'){
         if(world.pos[1]>131||Math.abs(world.pos[0])>4)visit('screen');
         show.opening=!show.opening;
@@ -173,14 +211,26 @@
       shot=shots[id]?{frame:shots[id],start:show.clock}:null;
     }
     function cancel(){
+      loading=null;
+      if(world.cupStart!=null){
+        world.cupStart=null;show.award=null;
+        if(Math.hypot(world.pos[0],world.pos[1]-43)<2.11)world.pos[2]=5.33;
+        world.releaseUnused();
+      }
       dance=null;shot=null;world.dancing=false;
     }
     function update(dt){
       const old=show.height();
       show.tick(dt,world.night);
+      const winner=world.cupStart!=null?world:[...world.peers.values()].find(p=>
+        p.cupStart!=null&&championPose.eligible(p.actor)&&Math.hypot(p.pos[0],p.pos[1]-43)<2);
+      const elapsed=winner?(performance.now()-winner.cupStart)/1000:Infinity;
+      show.award=elapsed<championPose.seconds?elapsed:null;
       const [x,y,z]=world.pos;
-      if(Math.hypot(x,y-43)<2.15&&Math.abs(z-old-5.33)<.2)world.pos[2]=5.33+show.height();
+      if(world.cupStart!=null)world.pos[2]=5.33+show.height();
+      else if(Math.hypot(x,y-43)<2.15&&Math.abs(z-old-5.33)<.2)world.pos[2]=5.33+show.height();
       if((!world.night&&dance)||world.seat>=0||world.goal||keys.size)cancel();
+      if(world.cupStart!=null&&(!canLift()||performance.now()-world.cupStart>=championPose.seconds*1000))cancel();
       if(shot&&show.clock-shot.start>=shot.frame[5])shot=null;
       if(dance){
         const t=clamp((show.clock-dance.start)/12),a=t*tau;
@@ -192,6 +242,10 @@
       render();
     }
     function cameraForShow(){
+      if(world.cupStart!=null){
+        world.first=false;
+        return championPose.shot(show.award??0,canvas.clientWidth/canvas.clientHeight);
+      }
       if(dance&&!world.first)return {pos:[68,446,5.1],yaw:0,pitch:-.27,
         zoom:Math.min(1.08,1.74*canvas.clientWidth/canvas.clientHeight),distance:12};
       if(!shot||world.first)return camera;
@@ -219,6 +273,7 @@
       market.clear();reset();canvas.focus();
     });
     return {update,cameraForShow,cancel,modal:hut,closeMenu:()=>{
+      if(loading||world.cupStart!=null){cancel();return true;}
       if(menu.hidden)return false;expand(false);return true;
     },dispose(){market.clear();cancel();show.reset();host.remove();}};
   };

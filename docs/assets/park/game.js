@@ -78,6 +78,7 @@
       if(category(id)!==index)return;
       const card=document.createElement('button'),image=new Image();
       card.dataset.actor=id;
+      if(championPose.eligible(id))card.title='天霸专属 · 举起奖杯';
       card.setAttribute('aria-pressed',String(id===actor));
       card.setAttribute('aria-label',name);
       image.src=thumbnail(id);image.alt='';
@@ -108,7 +109,7 @@
   const camera={pos:[],zoom:1};
   const rideButton=find('.walk-ride'),rideText=rideButton.querySelector('span'),altitude=rideButton.querySelector('small');
   function setSeat(index){
-    world.seat=index;
+    world.cupStart=null;world.seat=index;
     const riding=index>=0;
     dialog.classList.toggle('riding',riding);
     rideText.textContent=riding?'返回站台':'乘坐摩天轮';
@@ -196,8 +197,8 @@
   }
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
-      load('walk/world.js?v=v18').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=v18'),load('installations.js?v=steady'),load('market.js?v=market'),load('interactions.js?v=v18'),load('walk/names.js'+revision)
+      load('walk/world.js?v=cup2').then(()=>terrain('arrival',load,progress)),
+      load('champion.js?v=cup2'),load('world.js?v=cup2'),load('installations.js?v=cup2'),load('market.js?v=market'),load('interactions.js?v=cup2'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -268,7 +269,7 @@
       await ensureModel(id,load);
       // A new selection may still be awaiting this very same upload.
       if(serial!==request){queueMicrotask(()=>world.releaseUnused());return;}
-      world.actor=id;
+      world.cupStart=null;world.actor=id;
       picker.querySelector('img').src=thumbnail(id);
       picker.querySelector('b').textContent=assets.names.names[id-1];
       actor=id;status.textContent='';
@@ -472,7 +473,7 @@
         travel(3);
         return true;
       }
-      if(separate&&world.seat>=0)return false;
+      if(separate&&(world.seat>=0||world.cupStart!=null))return false;
       const [x,y,z]=peer.pos;
       const spacing=separate?1.3:2.3;
       // Choose a clear spot on the same platform and turn toward the other player.
@@ -501,7 +502,9 @@
       light.textContent=night?'☾ 夜晚':'☀ 白天';
       light.setAttribute('aria-label',night?'切换至白天':'切换至夜晚');
     }
-    const actions=parkActions({dialog,canvas,world,on,travel,reset,camera,keys,
+    const actions=parkActions({loadTeam:()=>Promise.all(
+      [32,33,34,35].map(id=>ensureModel(id,load))
+    ),dialog,canvas,world,on,travel,reset,camera,keys,
       nightMode:()=>{night=1;toggle();},
       stopFlight:()=>{flying=false;falling=true;}});
     function tick(now){
@@ -553,7 +556,7 @@
       first=false;travel(0);steer(0);
       const online=home.querySelector('.park-online input');
       if(online?.checked){
-        import(new URL('company.js?v=wheel',base)).then(({joinPark})=>{
+        import(new URL('company.js?v=cup2',base)).then(({joinPark})=>{
           if(!active())return;
           company=joinPark({dialog,world,meet,on,online,thumbnail,names:assets.names.names,
             model:id=>ensureModel(id,load),site:()=>site});

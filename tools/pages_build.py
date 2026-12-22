@@ -16,7 +16,7 @@ SECTIONS = {
 }
 COMPONENT = re.compile(r"<!--\s*component:\s*([a-z][a-z0-9-]*)\s*-->")
 COMPONENT_ASSETS = {
-    "park": ("assets/park/visit.css?v=market-glass", "assets/park/visit.js?v=v18"),
+    "park": ("assets/park/visit.css?v=cup2", "assets/park/visit.js?v=cup2"),
     "concert-film": ("assets/concert/film.css?v=15-bloom", "assets/concert/film.js"),
     "intro": ("assets/introduction/intro.css?v=day-night",),
     "music-room": (

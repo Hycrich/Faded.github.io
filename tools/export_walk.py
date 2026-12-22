@@ -198,7 +198,7 @@ def trophy():
     # V18 uses prop 36 on the centre lift. Bake the UV texture into the
     # existing vertex palette, with finer position quantization for the cup.
     cup = np.load(version / 'cast/36_lite.npz')
-    p = cup['p'][cup['tri'].ravel()] * 2.94 + [0, 43, 5.33]
+    p = cup['p'][cup['tri'].ravel()] * .64 + [0, 43, 5.33]
     uv = cup['uv'].reshape(-1, 2)
     pic = Image.open(version / 'cast/36.jpg').convert('RGB')
     x, y = np.floor(uv * pic.size).astype(int).T

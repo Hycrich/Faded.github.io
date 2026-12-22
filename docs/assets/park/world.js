@@ -490,6 +490,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     }
     void main(){
       vec3 N=normalize(cross(dFdx(X),dFdy(X)));
+      if(ride==-5){
+        vec3 v=normalize(eye-X);
+        vec3 r=reflect(-v,N);
+        float shine=pow(abs(sin(r.x*5.+r.z+.2*sin(clock))),18.);
+        float edge=pow(1.-abs(dot(v,N)),3.);
+        color=vec4(M.rgb*(.78+.45*abs(N.z)+.6*shine)+vec3(1.,.83,.55)*(.26*edge+.11*shine),1.);
+        return;
+      }
       bool curved=dot(smoothN,smoothN)>.1;
       if(curved)N=normalize(smoothN)*sign(dot(smoothN,eye-X));
       float d=length(eye-X);
@@ -703,6 +711,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   const models=new Map();
   function releaseUnused(){
     const used=new Set([world.actor,...Array.from(world.peers.values(),p=>p.actor)]);
+    if(world.cupStart!=null)for(const id of [32,33,34,35])used.add(id);
     for(const [id,model] of models)if(!used.has(id)){
       gl.deleteVertexArray(model.vao);gl.deleteTexture(model.texture);
       gl.deleteBuffer(model.vbo);gl.deleteBuffer(model.ibo);
@@ -724,7 +733,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindVertexArray(null);
   }
   // Hierarchical rotations around the exported rest-pose bone heads.
-  function character({actor:id,pos,heading,phase,speed,wave,seat=-1,dancing}){
+  function character({actor:id,pos,heading,phase,speed,wave,seat=-1,dancing,cupStart}){
     const {joints,scale,bottom,texture,vao,size}=models.get(id);
     const stride=Math.sin(phase)*speed,swing=Math.cos(phase)*speed;
     const matrices=new Float32Array(joints.length*16);
@@ -752,10 +761,13 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       zs[i]=(zs[parent]||0)+(ps-s)*y+(pc-c)*z;
       matrices.set([1,0,0,0,0,c,s,0,0,-s,c,0,0,ys[i],zs[i],1],16*i);
     });
+    const lift=seat>=0?.51-(joints[9][3]-bottom)*scale:.022+.055*Math.abs(stride);
+    const anchor=[pos[0],pos[1],pos[2]-bottom*scale+lift];
+    if(cupStart!=null&&championPose.eligible(id)&&seat<0&&show.award!=null)
+      championPose.pose(matrices,joints,show.award,scale);
     gl.uniformMatrix4fv(actor.u['bones[0]'],false,matrices);
     gl.uniform1f(actor.u.heading,heading);gl.uniform1f(actor.u.scale,scale);
-    const lift=seat>=0?.51-(joints[9][3]-bottom)*scale:.022+.055*Math.abs(stride);
-    gl.uniform3f(actor.u.position,pos[0],pos[1],pos[2]-bottom*scale+lift);
+    gl.uniform3fv(actor.u.position,anchor);
     gl.bindTexture(gl.TEXTURE_2D,texture);gl.bindVertexArray(vao);
     gl.drawElements(gl.TRIANGLES,size,gl.UNSIGNED_INT,0);
   }
@@ -904,6 +916,59 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     use(beams);gl.uniform3fv(beams.u.hue,hue);gl.drawArrays(gl.TRIANGLES,0,132*6);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
+  // World-space pyrotechnics use the same launch sites as the film ribbons.
+  const goldJets=program(camera+`
+    layout(location=0)in vec3 base;
+    uniform float age,pixels;
+    out vec4 ink;
+    float randomValue(float x){return fract(sin(x*13.37+.19)*43758.5453);}
+    void main(){
+      float id=float(gl_InstanceID*321+gl_VertexID/3);
+      float tail=float(gl_VertexID%3);
+      float u=randomValue(id),v=randomValue(id+188.),w=randomValue(id+421.);
+      float duration=.49+.48*w;
+      float t=fract(age/duration+u)*duration;
+      float born=age-t;
+      t=max(0.,t-.009*tail);
+      float angle=6.283185*v;
+      float spread=1.9*randomValue(id+71.);
+      float height=base.y>=104.?23.:14.;
+      float power=.72+.28*cos(4.*born+.14*base.x);
+      vec3 p=base+vec3(spread*cos(angle),spread*sin(angle),height*(.62+.38*u)*power)*t;
+      p.z-=5.8*t*t;
+      float alpha=(1.-smoothstep(.38,1.,t/duration))*(1.-tail*.28);
+      alpha*=smoothstep(0.,.12,born)*(1.-smoothstep(7.2,7.9,born));
+      ink=vec4(1.,.44+.5*u,.08+.57*u,alpha);
+      gl_Position=project(p);
+      gl_PointSize=clamp((.21+.17*v)*pixels/max(.2,gl_Position.w),1.6,20.);
+    }`,`in vec4 ink;out vec4 color;
+        void main(){vec2 p=gl_PointCoord-.5;color=vec4(ink.rgb,ink.a*exp(-14.*dot(p,p)));}`);
+  function goldShow(use,age,height,zoom){
+    if(age<0||age>=9)return;
+    gl.bindVertexArray(jets);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+    use(goldJets);
+    gl.uniform1f(goldJets.u.age,age);
+    gl.uniform1f(goldJets.u.pixels,height*.69*zoom);
+    gl.drawArraysInstanced(gl.POINTS,0,264,launch.length/3);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    // The second volley starts as the camera cuts wide.
+    for(const start of [0,3.55]){
+      const t=age-start;
+      if(t<0||t>=5.38)continue;
+      use(streamers);
+      gl.uniform1f(streamers.u.age,t);gl.uniform1f(streamers.u.duration,5.38);
+      gl.uniform1i(streamers.u.style,1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,launch.length/3*19);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+      use(flakes);gl.uniform1f(flakes.u.clock,age);gl.uniform1f(flakes.u.age,t);
+      gl.uniform1i(flakes.u.style,4);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,6,bases.length/3);
+      gl.depthMask(true);gl.disable(gl.BLEND);
+    }
+    gl.bindVertexArray(null);
+  }
+
   function burst(use,time,night){
     const manual=show.age('ribbons');
     const age=manual<15?manual:night?(time+14)%32:Infinity;
@@ -1220,9 +1285,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         if(!visibleAt(g.kind,night))continue;
         const shift=show.offset(g.motion,g.index);
         if(!shift)continue;
+        gl.uniform1i(land.u.ride,g.kind===5?-5:0);
         gl.uniform3fv(land.u.shift,shift);
         gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,g.start*4);
       }
+      gl.uniform1i(land.u.ride,0);
       gl.uniform3f(land.u.shift,0,0,0);
     }
     const dx=wheel.x-cam.pos[0],dy=wheel.y-cam.pos[1],dz=wheel.z-cam.pos[2];
@@ -1251,6 +1318,18 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     if(world.peers.size||(!first&&models.has(world.actor)&&cam.distance>1)){
       use(actor);gl.uniform3fv(actor.u.hue,hue);
       if(!first&&models.has(world.actor)&&cam.distance>1)character(world);
+      if(world.cupStart!=null&&show.award!=null){
+        const team=[35,32,33,34].filter(id=>id!==world.actor);
+        // Every mark stays inside the lift's 2.11 m radius.
+        const marks=[[-1.19,43.85],[1.16,43.37],[1.02,41.65]];
+        team.forEach((id,i)=>{
+          if(!models.has(id))return;
+          const [x,y]=marks[i],t=show.award;
+          const cheer=Math.min(1,Math.max(0,t-2.4),Math.max(0,12-t));
+          character({actor:id,pos:[x,y,5.33+show.height()],heading:Math.PI+.35+.12*x,
+                     phase:0,speed:0,wave:cheer*(2.41+.32*Math.sin(t*6+i*2))});
+        });
+      }
       for(const peer of world.peers.values()){
         const d=Math.hypot(...peer.pos.map((v,i)=>v-cam.pos[i]));
         const clear=Math.hypot(peer.pos[0]-cam.pos[0],peer.pos[1]-cam.pos[1])>.55||
@@ -1281,7 +1360,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
       gl.drawArrays(gl.POINTS,0,points);gl.depthMask(true);gl.disable(gl.BLEND);
     }
-    if(Math.hypot(cam.pos[0],cam.pos[1]-42)<320)burst(use,time,night);
+    if(show.award!=null){
+      if(night)goldShow(use,show.award-3.35,height,cam.zoom);
+    }else if(Math.hypot(cam.pos[0],cam.pos[1]-42)<320)burst(use,time,night);
     display(use,height,night,cam);
     if(world.season===3||world.season===0||(world.season===1&&night)){
       gl.bindVertexArray(null);use(weather);

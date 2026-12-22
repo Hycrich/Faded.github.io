@@ -1,7 +1,7 @@
 import {joinRoom,getRelaySockets} from './trystero.js';
 
 const places=['主舞台','乌托邦','火星营地','摩天轮'];
-const gestures=['','👋 你好呀','🫶 比心'];
+const gestures=['','👋 你好呀','🫶 比心','🏆 天霸'];
 const crowdLimit=12;
 const round=n=>Math.round(n*100)/100;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -11,6 +11,7 @@ function valid(data,count,cabins){
   if(!Array.isArray(data)||![9,10].includes(data.length)||!data.every(Number.isFinite))return false;
   if(data.length===10&&(data[6]!==3||!Number.isInteger(data[9])||data[9]<0||data[9]>=cabins))return false;
   const [x,y,z,angle,speed,id,site,gesture,serial]=data;
+  if(gesture===3&&(!championPose.eligible(id)||data.length!==9))return false;
   return x>=-345&&x<=490&&y>=-385&&y<=610&&z>=0&&z<=185&&Math.abs(angle)<=6.29&&
     speed>=0&&speed<=1&&Number.isInteger(id)&&id>=1&&id<=count&&
     Number.isInteger(site)&&site>=0&&site<places.length&&
@@ -114,16 +115,19 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
       Promise.resolve(model(actor)).then(()=>world.releaseUnused()).catch(()=>{p.actor=null;});
       refresh();
     }
+    if(say!==3)p.cupStart=null;
     if(say&&p.serial!==sequence){
+      if(say===3)p.cupStart=now;
       p.serial=sequence;p.say=say;p.since=now;
     }
   }
   function send(force=false){
     if(closed||!ready||!world.actor||busy||!Object.keys(room.getPeers()).length)return;
     const now=performance.now();
-    const gesture=now-world.since<2300?world.say:0;
+    const lifting=world.cupStart!=null&&championPose.eligible(world.actor)&&world.seat<0;
+    const gesture=lifting?3:now-world.since<2300?world.say:0;
     const state=[...world.pos.map(round),round(world.heading%(2*Math.PI)),round(world.speed),
-      world.actor,site(),gesture,serial];
+      world.actor,site(),gesture,lifting?Math.round(world.cupStart)+1000000:serial];
     if(world.seat>=0)state.push(world.seat);
     const key=state.join();
     if(!force&&last===key&&now-sent<1800)return;
@@ -148,7 +152,7 @@ export function joinPark({dialog,world,meet,on,online,thumbnail,names,model,site
   },1000);
   function animate(p,now){
     const elapsed=(now-p.since)/1000;
-    const active=elapsed<2.3;
+    const active=p.say!==3&&elapsed<2.3;
     p.wave=active&&p.say===1?Math.min(1,elapsed*5,(2.3-elapsed)*5)*(2.45+.51*Math.sin(elapsed*12)):0;
     return active?gestures[p.say]:'';
   }
