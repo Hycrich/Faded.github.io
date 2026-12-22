@@ -63,7 +63,7 @@
   const find=s=>dialog.querySelector(s);
   const picker=find('.walk-cast'),gallery=find('.cast-gallery'),status=find('.walk-status');
   const tabs=[...dialog.querySelectorAll('.cast-tabs button')];
-  const category=id=>id<=13?0:id<=21?1:2;
+  const category=id=>id<=13?0:(id<=21||id>=32)?1:2;
   function choose(buttons,index){
     const bar=buttons[0].parentElement;
     bar.style.setProperty('--index',index);
@@ -129,7 +129,7 @@
     stops.hidden=!open;
     sites[1].setAttribute('aria-expanded',String(open));
   }
-  const revision='?v=gates';
+  const revision='?v=v18';
   let world,actor=1,request=0,session=0,site=0,first=false;
   document.body.append(dialog);
   function fetchCharacter(id,load,retry=false){
@@ -196,8 +196,8 @@
   }
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
-      load('walk/world.js?v=stream').then(()=>terrain('arrival',load,progress)),
-      load('world.js?v=steady'),load('installations.js?v=steady'),load('market.js?v=market'),load('interactions.js?v=market'),load('walk/names.js'+revision)
+      load('walk/world.js?v=v18').then(()=>terrain('arrival',load,progress)),
+      load('world.js?v=v18'),load('installations.js?v=steady'),load('market.js?v=market'),load('interactions.js?v=v18'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});

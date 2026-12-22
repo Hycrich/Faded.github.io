@@ -1,4 +1,4 @@
-"""Lossless geometry packing for the V14 browser scene."""
+"""Lossless geometry packing for the V18 browser scene."""
 import gzip
 import json
 import struct
@@ -56,4 +56,4 @@ def pack_world(dest, meta, data):
     source = (dest.parent / 'park.js').read_text(encoding='utf8')
     venue = json.loads(source[source.index('{'):].strip().rstrip(';'))
     files.update(nozzles=venue['nozzles'], towers=venue['towers'])
-    (dest / 'world.js').write_text('window.walkAssets.world=' + json.dumps(files) + ';\n', encoding='utf8')
+    (dest / 'world.js').write_text('window.walkAssets.world=' + json.dumps(files) + ';\n', encoding='utf8', newline='\n')

@@ -16,7 +16,7 @@ SECTIONS = {
 }
 COMPONENT = re.compile(r"<!--\s*component:\s*([a-z][a-z0-9-]*)\s*-->")
 COMPONENT_ASSETS = {
-    "park": ("assets/park/visit.css?v=market-glass", "assets/park/visit.js?v=steady"),
+    "park": ("assets/park/visit.css?v=market-glass", "assets/park/visit.js?v=v18"),
     "concert-film": ("assets/concert/film.css?v=15-bloom", "assets/concert/film.js"),
     "intro": ("assets/introduction/intro.css?v=day-night",),
     "music-room": (
@@ -82,7 +82,7 @@ def on_env(env, config, files):
 
 def on_post_build(config):
     # Keep each Git blob small while serving a single seekable MP4.
-    film = Path(config.site_dir, "assets/concert/sunward-v15.mp4")
+    film = Path(config.site_dir, "assets/concert/sunward-v18.mp4")
     media = Path(__file__).resolve().parent.parent / "media"
     with film.open("wb") as output:
         for index in range(6):

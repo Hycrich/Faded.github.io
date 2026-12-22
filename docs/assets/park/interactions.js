@@ -37,6 +37,12 @@
         const steps=name==='tread'?29-index:0;
         return [0,6.08-roll+steps*.27*fold,steps*.26*fold];
       }
+      if(name==='trophy'){
+        // Show the V18 cup with the rings and follow the rider's lift.
+        const age=show.age('rings');
+        if(age>=11)return null;
+        return [0,0,show.height()-3.37*(1-smooth(age/2.42)+smooth((age-8.58)/2.42))];
+      }
       if(name==='platform')return [0,0,show.height()];
       if(name==='column')return [0,0,show.height()];
       if(name==='halo')return [0,0,-show.drop[index]];

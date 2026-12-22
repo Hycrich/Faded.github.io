@@ -1,4 +1,4 @@
-// V14 uses metres, with Z up and the main stage to the north.
+// V18 uses metres, with Z up and the main stage to the north.
 window.createWalkWorld = function ({gl, program, camera}, asset) {
   const {batches,flights,lights,extra}=asset;
   const art=window.createParkInstallations();
@@ -54,28 +54,9 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
         radius=Math.max(radius,a*a+b*b+c*c);
         for(let k=0;k<4;k++)colors[4*j+12+k]=rgba[p*10+6+k];
       }
-      // Replace the old lettering and closed deer arches in both V14 LODs.
-      // Check palette and bounds together to preserve adjacent trusses.
-      const camp=Math.abs(x-68)<90&&Math.abs(y-546)<45;
-      const deer=Math.abs(x-251)<45&&Math.abs(y-54)<60;
-      if(kind<=0&&(camp||deer)){
-        const end=index+count;
-        count=0;
-        while(index<end){
-          const a=vertex+ids[index++],b=vertex+ids[index++],c=vertex+ids[index++];
-          const k=a*16+12;
-          if(camp&&colors[k]===255&&colors[k+1]===240&&colors[k+2]===200&&colors[k+3]===57)continue;
-          if(deer&&Math.abs(xyz[4*a]-251)<11&&Math.abs(xyz[4*a+1]-54)<23){
-            const arch=colors[k]===255&&colors[k+1]===236&&colors[k+2]===209&&colors[k+3]===7;
-            const strip=colors[k]===77&&colors[k+1]===235&&colors[k+2]===255&&colors[k+3]===96;
-            const tips=colors[k]===255&&colors[k+1]===220&&colors[k+2]===151&&colors[k+3]===154
-              &&xyz[4*a+1]<35&&xyz[4*a+2]>7&&xyz[4*a+2]<16;
-            if(arch||strip||tips)continue;
-          }
-          faces[start+count++]=a;faces[start+count++]=b;faces[start+count++]=c;
-        }
-      }else for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
+      for(let i=0;i<count;i++)faces[start+i]=vertex+ids[index++];
       const group={kind,start,count,x,y,z,r:Math.sqrt(radius)};
+      if(kind===5)group.motion="trophy";
       if(kind<=0){
         const key=x+4096*(y+4096*z);
         if(!cells.has(key))cells.set(key,{wide:false,far:null});
@@ -90,7 +71,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   }
   const {groups,tail:buffer}=append(asset);
   const show=window.createStageShow();
-  // V14 packs triangles into spatial batches. Repartition once at load so
+  // V18 packs triangles into spatial batches. Repartition once at load so
   // even faces straddling a cell boundary move with their own piece of rigging.
   const stageParts=new Map();
   for(const g of groups){
@@ -138,7 +119,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   let offset=0;
   // Two-sided ray/triangle intersection. Use the same full-resolution geometry
   // for clicks, ground following and third-person camera clearance.
-  // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem.
+  // 0 ground, 1 shared stage, 2 closed arches, 3 LED prisms, 4 destination emblem, 5 trophy.
   const wheel=art.wheel,rim=groups.find(g=>g.rim),cabin=groups.find(g=>g.cabin);
   const wheelStep=2*Math.PI/wheel.cabins;
   function seatPosition(index){
@@ -158,7 +139,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
   // Share one cabin mesh across all instances. Transform rays back into the
   // same rest pose used by the vertex shader, including when time is paused.
   for(let i=0;i<wheel.cabins;i++)solid.push({...cabin,phase:i*wheelStep});
-  const visibleAt=(kind,night)=>kind<2||kind>=9||kind===(night?3:2);
+  const visibleAt=(kind,night)=>kind<2||kind===5||kind>=9||kind===(night?3:2);
   const rotorAngle=(g,time)=>time*(.67+.17*Math.sin(g.y))+.17*Math.sin(time+g.z);
   function ray(origin,dir,limit,foot=false){
     const [ox,oy,oz]=origin,[du,dv,w]=dir;
@@ -389,7 +370,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     #define T clock
     #define beat (.5+.5*sin(vec2(4.,6.)*clock))
     ${window.walkAssets.names.screen}
-    // The V14 mesh stores a palette and emission byte, shared by both LODs.
+    // The V18 mesh stores a palette and emission byte, shared by both LODs.
     // Keep the pattern in metres so it stays put as the camera moves.
     float patchNoise(vec2 p){
       return texture(weatherNoise,p/512.).r;

@@ -1,8 +1,9 @@
-"""Pack the Blender V14 film renderer caches for the homepage. Requires NumPy and Pillow."""
+"""Pack the Blender V18 film renderer caches for the homepage. Requires NumPy and Pillow."""
 import base64
 import gzip
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,9 @@ from pack_walk import pack_world
 
 version = Path(sys.argv[1]).resolve()
 work = version / 'work'
+root = Path(os.environ.get('MARSCONCERT_ROOT', 'D:/marsconcert' if os.name == 'nt' else '/mnt/d/marsconcert'))
+models = root / '人物及其他' / 'models'
+performers = range(1, 36)
 dest = Path(__file__).resolve().parents[1] / 'docs/assets/park/walk'
 dest.mkdir(exist_ok=True)
 sys.dont_write_bytecode = True
@@ -30,7 +34,7 @@ def save(key, meta, data):
 
 
 def cast():
-    for k in range(1, 32):
+    for k in performers:
         src = version / 'cast' / str(k)
         raw = np.load(src.with_suffix('.npz') if k > 1 else work / 'star.npz')
         v, indices = raw['vertices'], raw['indices']
@@ -53,7 +57,7 @@ def cast():
 
 def catalog():
     names = {}
-    for path in (version.parents[1] / '角色建模').iterdir():
+    for path in models.iterdir():
         if path.suffix.lower() in ('.fbx', '.glb'):
             number, name = path.stem.split('-', 1)
             names[int(number)] = name
@@ -66,7 +70,7 @@ def catalog():
         source = (version/name).read_text(encoding='utf-8-sig')
         return source.replace('in vec3 base;', 'layout(location=0) in vec3 base;').replace(
             'vp*vec4(p,1.)', 'project(p)').replace('vp*vec4(p,1)', 'project(p)')
-    save('names', dict(names=[names[i] for i in range(1, 32)], zones=zones,
+    save('names', dict(names=[names[i] for i in performers], zones=zones,
                        screen=effect('eyes.glsl'), ribbon=effect('ribbons.vert'),
                        paper=effect('confetti.vert')), b'')
 
@@ -190,6 +194,18 @@ def stage():
             np.column_stack((logo,np.zeros((len(logo),4)))))
 
 
+def trophy():
+    # V18 uses prop 36 on the centre lift. Bake the UV texture into the
+    # existing vertex palette, with finer position quantization for the cup.
+    cup = np.load(version / 'cast/36_lite.npz')
+    p = cup['p'][cup['tri'].ravel()] * 2.94 + [0, 43, 5.33]
+    uv = cup['uv'].reshape(-1, 2)
+    pic = Image.open(version / 'cast/36.jpg').convert('RGB')
+    x, y = np.floor(uv * pic.size).astype(int).T
+    rgb = np.asarray(pic)[-1-y % pic.height, x % pic.width] / 255.
+    return np.column_stack((p, rgb**2, np.full(len(p), .24)))
+
+
 def world():
     # Separate nearby detail from distant silhouettes by grid clustering.
     blob = io.BytesIO()
@@ -235,6 +251,9 @@ def world():
     split(day, 2)
     split(night, 3)
     pack(logo, 4, 1/16384)
+    cup = trophy()
+    for start in range(0, len(cup), 63000):
+        pack(cup[start:start+63000], 5, 1/2048)
     carousel = np.load(work/'carousel.npy')
     for i in np.unique(carousel[:, 7]):
         split(carousel[carousel[:, 7]==i,:7], int(i)+10)

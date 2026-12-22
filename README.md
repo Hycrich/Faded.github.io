@@ -75,7 +75,7 @@ python -m mkdocs serve
 
 ### 首页演出视频
 
-《向阳而生 2027 · 星海花火》正片时长 19 分 53 秒。仓库在 `media/` 中分成六份保存，MkDocs 构建时自动合并为 `assets/concert/sunward-v15.mp4`。更新时可在项目根目录用 `split -n 6 -d 视频文件.mp4 media/sunward-v15.mp4.part` 重新分片，并同步更新 `docs/assets/concert/poster.jpg`。
+《向阳而生 2027 · 春决金雨》正片时长 19 分 53 秒。仓库在 `media/` 中分成六份保存，MkDocs 构建时自动合并为 `assets/concert/sunward-v18.mp4`。更新时可在项目根目录用 `split -n 6 -d 视频文件.mp4 media/sunward-v18.mp4.part` 重新分片，并同步更新 `docs/assets/concert/poster.jpg`。
 
 ### 《向阳而生》漫游
 
@@ -89,7 +89,7 @@ python -m mkdocs serve
 
 停在互动点附近时，角色身旁会出现操作按钮。也可以打开右侧「互动」，点地名前往，或直接选一个项目。夜间限定项目会自动切换到夜晚。移动角色或拖动视角可结束特写。
 
-- 在主舞台喷彩带、喷水柱或发射全场烟花。到延伸台中心可以开启水幕、降下三环，或搭升降台升降。水幕默认关闭，喷完会自动停下。
+- 在主舞台喷彩带、喷水柱或发射全场烟花。到延伸台中心可以开启水幕、降下三环并升起春决奖杯，或搭升降台升降。水幕默认关闭，喷完会自动停下。
 - 夜晚在大屏前选择「展开第九柱」，等台阶展开后沿中线按 W 走上平台。「合拢大屏」会先把角色送回台阶前。
 - 夜晚可在神树旁点燃环形烟火，在营地绕篝火跳舞。
 
@@ -129,7 +129,7 @@ python -m mkdocs serve
 
 本地分发的 `trystero.js` 由 trystero 0.27.0（@noble/secp256k1 3.3.0）打包，许可证见同目录 `trystero.LICENSE.txt`。重新生成时，在临时 npm 项目中安装上述依赖，创建只含 `export {joinRoom,getRelaySockets} from "trystero"` 的 index.js，执行 `npx esbuild@0.25.12 index.js --bundle --format=esm --minify --outfile=trystero.js`。
 
-若要从演出工程重新生成资源，请在装有 NumPy 和 Pillow 的环境中运行 `python -B tools/export_walk.py "向阳而生/Show/V14"`，将路径换成本地实际目录。导出读取 V14 的 `work`、`cast`、配套 Python 模块、屏幕着色器和项目根目录下的「角色建模」文件名。更新 Blender 模型后需先用演出工程更新对应的渲染缓存。
+若要从演出工程重新生成资源，请在装有 NumPy 和 Pillow 的环境中运行 `python -B tools/export_walk.py "向阳而生/Show/V18"`，将路径换成本地实际目录。导出读取 V18 的 `work`、`cast`、配套 Python 模块、屏幕着色器和建模库 `D:/marsconcert/人物及其他/models` 的编号文件名（WSL 下为 `/mnt/d/marsconcert`，可设置 `MARSCONCERT_ROOT`）。更新 Blender 模型后需先用演出工程更新对应的渲染缓存。1–35 号是可选角色，36 号是升降台奖杯。用 Blender 后台运行 `-P tools/render_cast.py -- 向阳而生/Show/V18 32 33 34 35` 可更新四位嘉宾的图鉴。漫游使用 V18 缓存和网页互动装置，独立主场资源 park.js 由建模库的乐园 2.0 基础主场 park_v24.blend 和 tools/export_concert.py（--night-stage）生成。
 
 运行 `python -m mkdocs build --strict` 后，产物进入 `.pages-build/`。仓库根目录的 `index.html` 会打开构建后的首页。
 
