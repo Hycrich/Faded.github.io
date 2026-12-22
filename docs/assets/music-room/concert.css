@@ -75,3 +75,31 @@ dialog.concert-detail {
 
 .concert-detail[data-lighting-preview] .park-visit:not(.is-ready) { background-image: var(--day-preview); }
 [data-theme="dark"] .concert-detail[data-lighting-preview] .park-visit:not(.is-ready) { background-image: var(--night-preview); }
+
+/* A concert without a venue model opens as a compact ticket. */
+dialog.concert-detail--info {
+  width: min(480px, 90vw);
+  height: fit-content;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-radius: 26px;
+  background: var(--cream);
+}
+.concert-detail--info .concert-detail__stage { display: none; }
+.concert-detail--info .concert-detail__banner {
+  position: relative;
+  grid-template-columns: 1fr auto;
+  padding: 20px 26px 28px;
+  color: #fff8ef;
+  background: linear-gradient(130deg, #432139, color-mix(in srgb, var(--concert-color) 40%, #563650));
+}
+.concert-detail--info .concert-detail__date { letter-spacing: .1em; }
+.concert-detail--info .concert-detail__close { grid-area: 1 / 2; }
+.concert-detail--info .concert-detail__banner h2 { grid-column: 1 / -1; text-align: left; font-size: clamp(22px, 5vw, 30px); }
+.concert-detail__notice {
+  color: var(--ink);
+  margin: 0;
+  padding: 24px 26px;
+  font-size: 15px;
+  line-height: 1.7;
+}

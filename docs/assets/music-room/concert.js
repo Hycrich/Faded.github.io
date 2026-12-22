@@ -137,7 +137,6 @@
 
   const park = document.querySelector(".park-visit");
   const previewBase = new URL("../park/previews/", document.currentScript.src);
-  const homeCanvasLabel = park?.querySelector("canvas").getAttribute("aria-label");
   const dialog = document.createElement("dialog");
   dialog.className = "concert-detail";
   dialog.setAttribute("aria-labelledby", "concert-detail-title");
@@ -147,10 +146,12 @@
       <span class="concert-detail__date"></span>
       <h2 id="concert-detail-title"></h2>
       <button class="concert-detail__close" type="button" aria-label="关闭场馆详情" autofocus><span class="theme-bouquet" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="theme-face" aria-hidden="true">×</span></button>
-    </header>`;
+    </header>
+    <p class="concert-detail__notice" hidden>这场演出的场馆尚未建模，暂时无法进入漫游。</p>`;
   (wall.closest(".site-shell, .faded-home") || document.body).append(dialog);
 
   const stage = dialog.querySelector(".concert-detail__stage");
+  const notice = dialog.querySelector(".concert-detail__notice");
   const closeButton = dialog.querySelector(".concert-detail__close");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let selected, placeholder, closing = false, animation;
@@ -164,6 +165,8 @@
       coastalPark.removeAttribute("aria-labelledby");
       coastalPark.querySelector(".park-title").remove();
       coastalPark.querySelector(".park-next").remove();
+      coastalPark.querySelector(".park-online").remove();
+      coastalPark.querySelector(".park-seasons")?.remove();
       const enter = coastalPark.querySelector(".park-enter");
       enter.disabled = true;
       enter.hidden = false;
@@ -174,7 +177,7 @@
     coastalPark.concertLook = cardLighting(number);
     coastalPark.dataset.scene = number === 58 ? "sunrise" : "concert";
     stage.append(coastalPark);
-    coastalPark.dispatchEvent(new Event(firstVisit ? "coastal-visit" : "coastal-open", {bubbles:true}));
+    return firstVisit ? "coastal-visit" : "coastal-open";
   }
 
   function sourceTransform() {
@@ -199,19 +202,25 @@
       park.concertLook = cardLighting(number);
       stage.append(park);
     }
-    dialog.showModal();
-    if (placeholder) park.dispatchEvent(new Event("concert-view-change"));
     const [date,venue] = concerts[number - 1];
-    if (park && number > 13 && date >= "2021" && !/(体育场|足球场)$/.test(venue)) showCoastal(number);
+    const coastalEvent = park && number > 13 && date >= "2021" && !/(体育场|足球场)$/.test(venue)
+      ? showCoastal(number) : null;
     const model = stage.querySelector(".park-visit");
+    notice.hidden = !!model;
+    dialog.classList.toggle("concert-detail--info", !model);
     dialog.toggleAttribute("data-lighting-preview", !!model?.concertLook);
     if(model?.concertLook){
       const prefix = model === park ? "park" : "coastal";
-      const still = slot => `url("${new URL(prefix+"-"+slot+".webp",previewBase)}")`;
+      const still = slot => `url("${new URL(prefix+"-"+slot+".webp?v=park2-cards",previewBase)}")`;
       dialog.style.setProperty("--day-preview",still("day"));
-      dialog.style.setProperty("--night-preview",still(model.concertLook.slot));
+      dialog.style.setProperty("--night-preview",still(model === park ? number - 1 : model.concertLook.slot));
     }
-    stage.querySelector("canvas")?.setAttribute("aria-label", "场馆漫游，WASD 移动，左右方向键转头，上下方向键升降");
+    dialog.showModal();
+    if (placeholder) park.dispatchEvent(new Event("concert-view-change"));
+    if (coastalEvent) {
+      coastalPark.querySelector("canvas").setAttribute("aria-label", "场馆漫游，WASD 移动，左右方向键转头，上下方向键升降");
+      coastalPark.dispatchEvent(new Event(coastalEvent, {bubbles:true}));
+    }
     if (!reducedMotion.matches) {
       animation = dialog.animate([{ transform: sourceTransform() }, { transform: "none" }],
         { duration: 490, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -232,7 +241,6 @@
     dialog.close();
     animation?.cancel();
     if (placeholder) {
-      if (homeCanvasLabel) park.querySelector("canvas").setAttribute("aria-label",homeCanvasLabel);
       delete park.concertLook;
       placeholder.replaceWith(park);
       park.dispatchEvent(new Event("concert-view-change"));
@@ -243,6 +251,11 @@
     closing = false;
   }
 
+  wall.querySelectorAll(".album-card").forEach((card, index) => {
+    const [date, venue] = concerts[index];
+    card.setAttribute("aria-haspopup", "dialog");
+    card.setAttribute("aria-label", date + " " + venue + " · 查看场次");
+  });
   wall.addEventListener("click", event => {
     const card = event.target.closest(".album-card");
     if (card) open(card);

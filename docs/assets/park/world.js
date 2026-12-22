@@ -842,6 +842,10 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       float x=(j==1||j==2||j==4)?1.:-1.,y=(j==2||j==4||j==5)?1.:0.;
       float f=float(i%11)/10.-.5,bank=float(i/11);
       float angle=f*1.34+.4*sin(clock*.65+bank*.37)+.115*sin(clock*.27+f*5.);
+      if(hasConcertLook){
+        if(arrangement==1.)angle=sign(f)*(.28+.21*cos(clock+bank))+.54*f;
+        if(arrangement==2.)angle=.65*sin(clock*.75+bank*.4)+.32*f;
+      }
       vec3 p=vec3((i<33?-77.:77.)+f*6.,24.+float(i/11%3)*41.,23.);
       vec3 dir=normalize(vec3(sin(angle),-.25+.31*cos(clock*.34+bank),cos(angle)));
       float width=4.3,reach=108.;
@@ -858,6 +862,10 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       gl_Position=project(p+dir*reach*y+axis*x*(.14+y*width));
       rgb=mix(hue,vec3(1.,.91,.69),.25+.24*sin(bank*6.+f*9.+.4*clock))
           *(.64+.22*cos(bank+clock+f*7.)+.14*sin(clock*4.));
+      if(hasConcertLook){
+        vec3 beam=mix(beamA,beamB,.5+.5*sin(bank*2.+f*8.+.45*clock));
+        rgb=mix(beam,accentLight,.21)*(.76+.24*cos(bank+clock+f*7.));
+      }
       uv=vec2(x,y);
     }`,`in vec3 rgb;in vec2 uv;out vec4 color;
     void main(){
@@ -1250,14 +1258,14 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);
   }
-  function draw({use,cam,forward,right,up,lens,height,night,time}){
+  function draw({use,cam,forward,right,up,lens,height,night,time,look}){
     world.time=time;
     const aerial=cam.aerial||0;
     const {pos,first,goal}=world;
     use(land);gl.bindVertexArray(mesh);
     gl.uniform1f(land.u.aerial,aerial);
     gl.uniform3fv(land.u.player,pos);
-    const hue=stageHue(time);
+    const hue=look ? look.primary : stageHue(time);
     gl.uniform3fv(land.u.hue,hue);
     gl.uniform1i(land.u.ride,0);
     gl.uniform1f(land.u.wheelAngle,world.wheelAngle);

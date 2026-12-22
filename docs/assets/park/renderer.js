@@ -265,7 +265,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
   function upload(target, data) {
     const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,gl.STATIC_DRAW);
   }
-  // Only the concert archive and coast use the separate venue mesh.
+  // The coastal scene uses a separate mesh. The 2.0 archive shares the walk world.
   let packed, corners, dayBatches, nightBatches, shadow;
   async function loadVenue(park) {
     const zipped = Uint8Array.fromBase64 ? Uint8Array.fromBase64(park.data) : Uint8Array.from(atob(park.data), c => c.charCodeAt(0));
@@ -410,6 +410,10 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       threads=mix(threads,.5,smoothstep(.15,.8,fwidth(stream)));
       float drops=.65+.35*sin(birth*16.+2.*sin(angle*12.));
       float intensity=(.13+.54*threads)*wave*drops*(1.-smoothstep(.93,1.,sheet.y));
+      if(showAge>=0.){
+        float source=showAge-1.85*age;
+        intensity*=smoothstep(0.,.26,source)*(1.-smoothstep(6.5,7.,source));
+      }
       vec3 tint=mix(vec3(.96,.23,.085),vec3(1.,.83,.47),.5+.5*sin(angle*2.+clock*.55));
       color=vec4(hasConcertLook ? mix(beamA,beamB,.5+.5*sin(angle*2.+clock*.55)) : tint,intensity);
     }`);
@@ -426,10 +430,6 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
       float age=elapsed-random(id+42.)*.85-mod(jet,3.)*.22;
       if(hasConcertLook){
         if(arrangement==1.)age=elapsed-abs(jet-4.5)*.21-random(id+42.)*.65;
-      if(showAge>=0.){
-        float source=showAge-1.85*age;
-        intensity*=smoothstep(0.,.26,source)*(1.-smoothstep(6.5,7.,source));
-      }
         if(arrangement==2.)age=elapsed-jet*.15-random(id+42.)*.72;
       }
       float t=max(age,0.), flight=1.-exp(-.58*t);
@@ -713,7 +713,7 @@ window.createParkRenderer = async function (canvas, park, formations = []) {
     use(sky);gl.uniform1i(sky.u.festival,Number(!!game));
     gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
     if(game){
-      game.draw({use,cam,forward,right,up,lens,height,night,time});
+      game.draw({use,cam,forward,right,up,lens,height,night,time,look});
     }else{
       use(surface);gl.bindTexture(gl.TEXTURE_2D,shadow);gl.bindVertexArray(mesh);
       for(const [start,count,x,y,z,r] of night ? nightBatches : dayBatches){

@@ -198,7 +198,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=cup2').then(()=>terrain('arrival',load,progress)),
-      load('champion.js?v=cup3'),load('world.js?v=cup3'),load('installations.js?v=cup3'),load('market.js?v=market'),load('interactions.js?v=cup3'),load('walk/names.js'+revision)
+      load('champion.js?v=cup3'),load('world.js?v=park2-cards'),load('installations.js?v=cup3'),load('market.js?v=market'),load('interactions.js?v=cup3'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -244,10 +244,12 @@
     const aspect=canvas.clientWidth/canvas.clientHeight;
     return {pos:[260,-282,228],yaw:-.355,pitch:-.51,zoom:Math.min(1.63,.99*aspect+.31),aerial:1};
   }
-  window.walkOverview=(canvas,renderer)=>{
+  window.walkOverview=(canvas,renderer,look,night=0)=>{
     if(!world)return;
-    world.night=0;world.first=true;world.goal=null;world.pos=[0,0,-500];
-    renderer.draw(overview(canvas),0,2,false,false,null,0,world);
+    world.night=look ? night : 0;
+    world.first=true;world.goal=null;world.pos=[0,0,-500];
+    const view=look ? {pos:[-64,12,27],yaw:.47,pitch:-.08,zoom:Math.min(1.25,canvas.clientWidth/canvas.clientHeight)} : overview(canvas);
+    renderer.draw(view,world.night,2,false,false,look,0,world);
   };
   const pending=new Map();
   function ensureModel(id,load){
@@ -459,7 +461,7 @@
     return {pos,yaw:Math.atan2(dx,dy),pitch:Math.atan2(targetZ-pos[2],Math.hypot(dx,dy)),
       zoom:start.zoom*v+u,distance:camera.distance,aerial:v};
   }
-  window.walkGame=async ({canvas,renderer,load,night,motion})=>{
+  window.walkGame=async ({canvas,renderer,load,night,look,motion})=>{
     const current=++session;
     const home=canvas.parentElement;
     const controller=new AbortController();
@@ -531,7 +533,7 @@
         company?.update(actions.cameraForShow(),dt);
       }
       if(!motion.matches)time+=dt;
-      renderer.draw(entering?flyIn(canvas,progress):actions.cameraForShow(),night,time,false,!motion.matches,null,time,world);
+      renderer.draw(entering?flyIn(canvas,progress):actions.cameraForShow(),night,time,false,!motion.matches,look,time,world);
       frame=requestAnimationFrame(tick);
     }
     light.before(seasons);

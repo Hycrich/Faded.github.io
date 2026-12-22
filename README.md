@@ -83,7 +83,7 @@ python -m mkdocs serve
 
 首页和游戏共用三场地模型，加载期间显示 `overview.webp`。角色图鉴使用 `cast/` 下的全身预览，按需加载自己和同伴的角色模型。游戏控制逻辑在 `docs/assets/park/game.js`，场景和角色渲染在同目录的 `world.js`。发布使用 `walk/` 内已生成的静态资源，无需在服务器安装 Blender。
 
-首屏从 `walk/arrival.bin` 读取主舞台和全园远景，进入漫游后再从 `walk/detail.bin` 补齐其他区域的近景。两份资源按版本缓存，禁用缓存时仍可联网加载。演出档案用的 `park.js` 只在打开对应详情页时加载。重新导出场景时，`tools/pack_walk.py` 会同时生成两个数据包和 `walk/world.js` 清单，需一并发布。MkDocs 构建还会生成供本地文件预览用的脚本。
+首屏从 `walk/arrival.bin` 读取主舞台和全园远景，进入漫游后再从 `walk/detail.bin` 补齐其他区域的近景。两份资源按版本缓存，禁用缓存时仍可联网加载。唱片墙 01–13 号共用首页的乐园 2.0（V18）三场地缓存，弹窗显示主舞台，进入后可切换场地、角色和昼夜。夜间沿用每场唱片的灯光配色。弹窗加载图为 `previews/park-day.webp` 及按卡片编号减一命名的 `park-0.webp` 至 `park-12.webp`。其余已建模场次使用海岸舞台，其中 58 号为日出场。尚未建模的场次仅显示日期、场馆和提示。重新导出场景时，`tools/pack_walk.py` 会同时生成两个数据包和 `walk/world.js` 清单，需一并发布。MkDocs 构建还会生成供本地文件预览用的脚本。
 
 #### 天霸举杯
 

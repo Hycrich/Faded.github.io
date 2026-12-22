@@ -47,45 +47,24 @@
     if(coastal)setCoastalView();
     const cam = {...overview,pos:[...overview.pos]};
     let cameraTransition=null, requestingLock=false;
-    let renderer, walking=false, visible=false, frame=0, last=0, time=2, droneTime=0;
+    let renderer, walking=false, visible=false, frame=0, last=0, time=2;
     let drag=null, dragX=0, dragY=0;
-    let gaming=false,venueReady=coastal,venueLoading=false,ready=false;
+    let gaming=false,ready=false;
     const playing = () => visible && !document.hidden && !gaming;
     const night = () => {
       if (park.dataset.scene === 'sunrise') return 0;
       return shell.dataset.theme === 'dark' ? 1 : 0;
     };
-    const onHome=()=>!coastal&&!park.concertLook;
     function render(){
-      if(gaming||!ready||(!onHome()&&!venueReady))return;
-      if(onHome()){
-        if(renderer)window.walkOverview?.(canvas,renderer);
+      if(gaming||!ready)return;
+      if(!coastal){
+        window.walkOverview(canvas,renderer,park.concertLook,night());
         return;
       }
-      if(!coastal && !walking && !cameraTransition){
-        const view=overview;
-        Object.assign(cam,{...view,pos:[...view.pos],zoom:view.zoom??1});
-      }
-      renderer?.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook,droneTime);
+      renderer.draw(cam,night(),time,park.dataset.scene === 'sunrise',!motion.matches,park.concertLook);
     }
-    async function syncView(){
+    function syncView(){
       if(!ready)return;
-      if(!onHome()&&!venueReady){
-        park.classList.remove('is-ready');enter.disabled=true;
-        message.textContent='正在载入演出场馆…';
-        if(venueLoading)return;
-        venueLoading=true;
-        try{
-          await load('park.js?v=night-show');
-          await renderer.loadVenue(window.concertPark);
-          delete window.concertPark;
-          venueReady=true;
-        }catch(error){
-          console.warn('Concert venue:',error);
-          if(!onHome())message.textContent='场馆载入失败，请重新打开。';
-          return;
-        }finally{venueLoading=false;}
-      }
       render();park.classList.add('is-ready');enter.disabled=false;message.textContent='';wake();
     }
     park.addEventListener('concert-view-change',syncView);
@@ -155,11 +134,11 @@
     }
     async function requestWalk(e){
       if(!renderer || walking || requestingLock)return;
-      if(!coastal && !park.closest('.concert-detail')){
+      if(!coastal){
         if(gaming)return;
         gaming=true;
         try{
-          await window.walkGame({canvas,renderer,load,night:0,motion});
+          await window.walkGame({canvas,renderer,load,night:park.concertLook ? night() : 0,look:park.concertLook,motion});
         }catch(error){
           console.error(error);
           message.textContent='漫游加载失败，请重新进入。';
@@ -207,21 +186,18 @@
       }
     }
     function tick(now){
-      frame=0;if(!renderer||!playing()||onHome())return;
+      frame=0;if(!renderer||!playing()||!coastal)return;
       if(now-last>=30){
         const dt=Math.min((now-last)/1000,.09);last=now;
         if(cameraTransition)updateCamera(now);
         else if(walking)advance(dt);
-        if(!motion.matches){
-          time+=dt;
-          if(!coastal && night())droneTime+=dt;
-        }
+        if(!motion.matches)time+=dt;
         render();
       }
       if(!motion.matches||walking||cameraTransition)frame=requestAnimationFrame(tick);
     }
     function wake(){
-      if(renderer && playing() && !frame){last=performance.now()-32;frame=requestAnimationFrame(tick);}
+      if(coastal && renderer && playing() && !frame){last=performance.now()-32;frame=requestAnimationFrame(tick);}
     }
     enter.addEventListener('click',requestWalk);
     document.addEventListener('pointerlockerror',lockFailed);
@@ -277,7 +253,6 @@
       if(!visible && walking)endWalk();wake();
     }).observe(park);
     new MutationObserver(()=>{
-      if(!night())droneTime=0;
       if(coastal && park.concertLook?.slot === 'haikou'){
         setCoastalView();
         if(!walking && !cameraTransition)Object.assign(cam,overview,{pos:[...overview.pos]});
@@ -299,14 +274,14 @@
       message.textContent=value===100?'正在准备场景…':'正在载入园区 '+value+'%';
     }
     const scene=coastal?load('coastal.js'):
-      load('game.js?v=cup3').then(()=>window.loadWalkAssets(load,progress));
-    Promise.all([load('renderer.js?v=show'),scene]).then(async([,data])=>{
+      load('game.js?v=park2-cards').then(()=>window.loadWalkAssets(load,progress));
+    Promise.all([load('renderer.js?v=park2-cards'),scene]).then(async([,data])=>{
       renderer=await window.createParkRenderer(canvas,coastal ? window.coastalPark :
         {source:'V18',nozzles:window.walkAssets.world.nozzles,towers:window.walkAssets.world.towers});
       if(coastal)delete window.coastalPark;
       else window.prepareWalk(renderer,data,park,render);
       ready=true;
-      await syncView();
+      syncView();
     }).catch(error=>{console.warn('Concert park preview:',error);fallback();});
   }
 })();
