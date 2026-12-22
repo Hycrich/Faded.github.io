@@ -78,7 +78,7 @@
       if(category(id)!==index)return;
       const card=document.createElement('button'),image=new Image();
       card.dataset.actor=id;
-      if(championPose.eligible(id))card.title='天霸专属 · 举起奖杯';
+      if(championPose.eligible(id))card.title='站上延伸台中央升降台后可举杯';
       card.setAttribute('aria-pressed',String(id===actor));
       card.setAttribute('aria-label',name);
       image.src=thumbnail(id);image.alt='';
@@ -198,7 +198,7 @@
   window.loadWalkAssets=async (load,progress)=>{
     const [data]=await Promise.all([
       load('walk/world.js?v=cup2').then(()=>terrain('arrival',load,progress)),
-      load('champion.js?v=cup2'),load('world.js?v=cup2'),load('installations.js?v=cup2'),load('market.js?v=market'),load('interactions.js?v=cup2'),load('walk/names.js'+revision)
+      load('champion.js?v=cup3'),load('world.js?v=cup3'),load('installations.js?v=cup3'),load('market.js?v=market'),load('interactions.js?v=cup3'),load('walk/names.js'+revision)
     ]);
     // Start the default outfit after the arrival download, without blocking entry.
     if(!navigator.connection?.saveData)fetchCharacter(actor,load).catch(()=>{});
@@ -505,6 +505,7 @@
     const actions=parkActions({loadTeam:()=>Promise.all(
       [32,33,34,35].map(id=>ensureModel(id,load))
     ),dialog,canvas,world,on,travel,reset,camera,keys,
+      grounded:()=>!flying&&!falling,
       nightMode:()=>{night=1;toggle();},
       stopFlight:()=>{flying=false;falling=true;}});
     function tick(now){

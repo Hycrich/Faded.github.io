@@ -8,7 +8,7 @@
     const cues=new Map();
     show.reset=()=>{
       cues.clear();show.opening=show.raising=false;
-      show.clock=show.open=show.lift=show.style=0;show.drop.fill(0);
+      show.award=null;show.clock=show.open=show.lift=show.style=0;show.drop.fill(0);
     };
     show.fire=name=>{
       cues.set(name,show.clock);
@@ -37,9 +37,10 @@
         const steps=name==='tread'?29-index:0;
         return [0,6.08-roll+steps*.27*fold,steps*.26*fold];
       }
-      if(name==='trophy'){
-        const pose=championPose.timing(show.award??0);
-        return [0,-pose.forward,show.height()+.57+pose.lift];
+      if(name==='trophy'||name==='cupLift'){
+        if(show.award==null)return null;
+        const {deck,piston,lift}=championPose.timing(show.award);
+        return [0,0,deck+piston+(name==='trophy' ? .77+lift : 0)];
       }
       if(name==='platform')return [0,0,show.height()];
       if(name==='column')return [0,0,show.height()];
@@ -64,7 +65,7 @@
 
   const places={
     stage:['主舞台',0,[0,77,4.5,0,.05]],
-    deck:['延伸台中心',0,[0,41.82,5.33,0,.12]],
+    deck:['延伸台中心',0,[0,39.6,5.33,0,-.19]],
     screen:['主舞台大屏',0,[0,125,6,0,.28]],
     tree:['乌托邦神树',1,[285,29,.2,0,.19]],
     hut:['乌托邦小屋',1],
@@ -72,7 +73,7 @@
   };
   const actions={
     stage:[['ribbons','喷彩带'],['jets','喷水柱'],['sky','巨型烟花']],
-    deck:[['curtain','喷水幕'],['rings','三环表演'],['lift','升降台上升']],
+    deck:[['curtain','喷水幕'],['rings','三环表演']],
     screen:[['split','展开第九柱']],
     tree:[['sparks','环形烟火']],
     hut:[['guide','小屋导览']],
@@ -81,10 +82,10 @@
   const afterDark=['tree','camp','screen'];
   const shots={
     jets:[0,63,10,0,.12,8],rings:[0,19,10,0,.25,12],curtain:[0,14,10,0,.15,9],
-    split:[0,110,10,0,.31,5.6],lift:[0,27,9,0,.13,5],
+    split:[0,110,10,0,.31,5.6],
     sky:[0,-47,37,0,.28,13],sparks:[285,9,6,0,.18,8]
   };
-  window.parkActions=({loadTeam,dialog,canvas,world,on,travel,reset,stopFlight,nightMode,keys,camera})=>{
+  window.parkActions=({loadTeam,dialog,canvas,world,on,travel,reset,stopFlight,grounded,nightMode,keys,camera})=>{
     const show=world.show;
     const host=document.createElement('div');
     host.className='walk-actions';
@@ -104,8 +105,14 @@
     const get=s=>host.querySelector(s);
     const toggle=get('.action-toggle'),menu=get('section'),list=get('.action-list'),near=get('.action-near');
     const cup=get('.cup-action'),label=cup.querySelector('span');
-    let loading=null;
-    const canLift=()=>championPose.eligible(world.actor)&&world.seat<0;
+    let loading=null,rideStart=null;
+    // The surrounding extension stage is much wider than the moving disc.
+    function aboard(){
+      const [x,y,z]=world.pos;
+      return world.seat<0&&grounded()&&Math.hypot(x,y-43)<=2.11&&Math.abs(z-5.33-show.height())<.065;
+    }
+    const canLift=()=>aboard()&&championPose.eligible(world.actor)&&show.lift===0&&!show.raising;
+    const canRide=()=>aboard()&&!championPose.eligible(world.actor)&&show.award==null;
     const hut=get('dialog');
     const market=parkMarket.create(hut,s=>{
       cancel();reset();travel(1,s.spot);
@@ -132,11 +139,13 @@
       cup.hidden=!canLift()||!menu.hidden||hut.open;
       const title=loading?'队员入场中…':holding?'放下奖杯':'举起奖杯';
       if(label.textContent!==title)label.textContent=title;
-      const state=[canLift(),title,active.join(),world.night,show.raising,show.opening,!!dance,world.seat].join('/');
+      const ride=canRide()?'<button data-action="lift">'+text('lift','升降台上升')+'</button>':'';
+      const state=[canLift(),ride,title,active.join(),world.night,show.raising,show.opening,!!dance,world.seat].join('/');
       if(signature!==state){
         signature=state;
         const team=canLift()?'<div><b>天霸专属</b> <button data-action="cup">'+title+'</button></div>':'';
-        list.innerHTML=team+Object.entries(places).map(([key,[name]])=>{
+        const lift=ride?'<div><b>中央升降台</b> '+ride+'</div>':'';
+        list.innerHTML=team+lift+Object.entries(places).map(([key,[name]])=>{
           const local=active.includes(key)&&world.seat<0;
           const dark=afterDark.includes(key)&&!world.night;
           return '<div><button data-place="'+key+'">'+name+'<small>'+(dark?'夜晚 · ': '')+(local?'附近':'前往 ›')+'</small></button>'+
@@ -144,10 +153,11 @@
         }).join('');
       }
       const idle=!holding&&world.speed<.09&&!world.goal&&world.seat<0&&menu.hidden&&!hut.open&&!shot;
-      const visible=idle?active.filter(k=>world.night||!afterDark.includes(k)):[];
-      const sig=[visible.join(),show.raising,show.opening,!!dance,stall?.id].join('/');
-      near.hidden=!visible.length;
-      if(last!==sig){near.innerHTML=visible.map(place=>buttons(place,true)).join('');last=sig;}
+      const visible=idle&&!aboard()?active.filter(k=>world.night||!afterDark.includes(k)):[];
+      const localRide=idle?ride:'';
+      const sig=[visible.join(),localRide,show.opening,!!dance,stall?.id].join('/');
+      near.hidden=!visible.length&&!localRide;
+      if(last!==sig){near.innerHTML=localRide||visible.map(place=>buttons(place,true)).join('');last=sig;}
     }
     function visit(key){
       cancel();
@@ -157,6 +167,13 @@
       camera.pitch=pos[4];
     }
     async function perform(id){
+      if(id==='lift'){
+        if(!canRide())return;
+        reset();cancel();
+        show.raising=!show.raising;
+        rideStart=show.raising?show.clock:null;
+        render();return;
+      }
       if(id==='cup'){
         if(!canLift())return;
         const starting=world.cupStart==null&&!loading;
@@ -173,12 +190,15 @@
             }
             return;
           }
-          if(loading!==ticket||ticket.actor!==world.actor||!canLift())return;
+          if(loading!==ticket||ticket.actor!==world.actor||!canLift()){
+            if(loading===ticket)loading=null;
+            if(!loading)world.releaseUnused();
+            return;
+          }
           loading=null;
           dialog.querySelector('.walk-status').textContent='';
-          show.raising=false;show.lift=0;
-          travel(0,[0,43.34,5.33,Math.PI,0]);
-          world.pos=[0,43.34,5.33];world.heading=Math.PI;
+          const {x,y,heading}=championPose.mark(0);
+          world.pos=[x,y,5.33];world.heading=heading;
           world.cupStart=performance.now();show.award=0;
 
           world.speed=0;world.wave=0;world.say=0;
@@ -198,10 +218,7 @@
       if(afterDark.includes(key)&&!world.night)nightMode();
       reset();stopFlight();
       if(id!=='dance')cancel();
-      if(id==='lift'){
-        show.raising=!show.raising;
-        world.pos=[0,41.82,5.33+show.height()];
-      }else if(id==='split'){
+      if(id==='split'){
         if(world.pos[1]>131||Math.abs(world.pos[0])>4)visit('screen');
         show.opening=!show.opening;
       }else if(id==='dance'){
@@ -220,15 +237,17 @@
       dance=null;shot=null;world.dancing=false;
     }
     function update(dt){
-      const old=show.height();
+      const rider=aboard();
+      if(loading&&(!canLift()||loading.actor!==world.actor))loading=null;
+      // Return the platform if a rider walks off, changes role or travels away.
+      if(show.raising&&(!canRide()||show.clock-rideStart>=7))show.raising=false;
       show.tick(dt,world.night);
-      const winner=world.cupStart!=null?world:[...world.peers.values()].find(p=>
+      const riding=show.lift>0||show.raising;
+      const winner=riding?null:world.cupStart!=null?world:[...world.peers.values()].find(p=>
         p.cupStart!=null&&championPose.eligible(p.actor)&&Math.hypot(p.pos[0],p.pos[1]-43)<2);
       const elapsed=winner?(performance.now()-winner.cupStart)/1000:Infinity;
       show.award=elapsed<championPose.seconds?elapsed:null;
-      const [x,y,z]=world.pos;
-      if(world.cupStart!=null)world.pos[2]=5.33+show.height();
-      else if(Math.hypot(x,y-43)<2.15&&Math.abs(z-old-5.33)<.2)world.pos[2]=5.33+show.height();
+      if(rider)world.pos[2]=5.33+show.height();
       if((!world.night&&dance)||world.seat>=0||world.goal||keys.size)cancel();
       if(world.cupStart!=null&&(!canLift()||performance.now()-world.cupStart>=championPose.seconds*1000))cancel();
       if(shot&&show.clock-shot.start>=shot.frame[5])shot=null;
@@ -245,6 +264,11 @@
       if(world.cupStart!=null){
         world.first=false;
         return championPose.shot(show.award??0,canvas.clientWidth/canvas.clientHeight);
+      }
+      if(show.lift>0&&aboard()){
+        world.first=false;
+        const zoom=Math.min(1,canvas.clientWidth/canvas.clientHeight*.81);
+        return {pos:[0,34,9.5+show.height()],yaw:0,pitch:-.34,zoom,distance:9};
       }
       if(dance&&!world.first)return {pos:[68,446,5.1],yaw:0,pitch:-.27,
         zoom:Math.min(1.08,1.74*canvas.clientWidth/canvas.clientHeight),distance:12};

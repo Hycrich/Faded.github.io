@@ -733,7 +733,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     gl.bindVertexArray(null);
   }
   // Hierarchical rotations around the exported rest-pose bone heads.
-  function character({actor:id,pos,heading,phase,speed,wave,seat=-1,dancing,cupStart}){
+  function character({actor:id,pos,heading,phase,speed,wave,seat=-1,dancing,cupStart,slot=0}){
     const {joints,scale,bottom,texture,vao,size}=models.get(id);
     const stride=Math.sin(phase)*speed,swing=Math.cos(phase)*speed;
     const matrices=new Float32Array(joints.length*16);
@@ -764,7 +764,7 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
     const lift=seat>=0?.51-(joints[9][3]-bottom)*scale:.022+.055*Math.abs(stride);
     const anchor=[pos[0],pos[1],pos[2]-bottom*scale+lift];
     if(cupStart!=null&&championPose.eligible(id)&&seat<0&&show.award!=null)
-      championPose.pose(matrices,joints,show.award,scale);
+      championPose.pose(matrices,joints,show.award,scale,slot);
     gl.uniformMatrix4fv(actor.u['bones[0]'],false,matrices);
     gl.uniform1f(actor.u.heading,heading);gl.uniform1f(actor.u.scale,scale);
     gl.uniform3fv(actor.u.position,anchor);
@@ -1320,14 +1320,11 @@ window.createWalkWorld = function ({gl, program, camera}, asset) {
       if(!first&&models.has(world.actor)&&cam.distance>1)character(world);
       if(world.cupStart!=null&&show.award!=null){
         const team=[35,32,33,34].filter(id=>id!==world.actor);
-        // Every mark stays inside the lift's 2.11 m radius.
-        const marks=[[-1.19,43.85],[1.16,43.37],[1.02,41.65]];
         team.forEach((id,i)=>{
           if(!models.has(id))return;
-          const [x,y]=marks[i],t=show.award;
-          const cheer=Math.min(1,Math.max(0,t-2.4),Math.max(0,12-t));
-          character({actor:id,pos:[x,y,5.33+show.height()],heading:Math.PI+.35+.12*x,
-                     phase:0,speed:0,wave:cheer*(2.41+.32*Math.sin(t*6+i*2))});
+          const slot=i+1,{x,y,heading}=championPose.mark(slot);
+          character({actor:id,pos:[x,y,5.33+show.height()],heading,slot,
+                     phase:0,speed:0,cupStart:world.cupStart});
         });
       }
       for(const peer of world.peers.values()){

@@ -774,10 +774,12 @@ window.createParkInstallations=function(){
     lathe([[-.29,0,0],[-.29,2.11,2.11],[0,2.11,2.11],[0,0,0]],dark,64);
     ring([0,0,-.09],2.1,.061,lamp);
     ring([0,0,0],1.9,.025,brass);
-    // A small plinth leaves room on the lift for the winner.
+  });
+  // The inner piston travels independently through the centre of the deck.
+  moving('cupLift',0,0,43,5.33,()=>{
     lathe([[0,0,0],[0,.205,.205],[.08,.205,.205],[.12,.13,.13],
-           [.48,.13,.13],[.53,.19,.19],[.57,.19,.19],[.57,0,0]],dark,48);
-    for(const z of [.035,.076,.54,.57])ring([0,0,z],z>.5?.19:.205,.012,lamp);
+           [.68,.13,.13],[.73,.19,.19],[.77,.19,.19],[.77,0,0]],dark,48);
+    for(const z of [.035,.076,.74,.77])ring([0,0,z],z>.5?.19:.205,.012,lamp);
   });
   moving('column',0,0,43,5.33,()=>{
     lathe([[-9.2,1.33,1.33],[-.27,1.33,1.33]],steel);

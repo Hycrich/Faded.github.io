@@ -27,7 +27,7 @@ window.championPose=(()=>{
     const upper=sub(b,a),lower=sub(c,b);
     const l=Math.hypot(...upper),r=Math.hypot(...lower);
     const hand=[0,0,-.061];
-    const grip=unit(mix([0,0,-1],[-.44*side,-.88,.18],reach));
+    const grip=unit(mix([0,0,-1],[-.27*side,-.82,.48],reach));
     const wrist=add(mix(add(c,hand),target,reach),grip,-.061);
     const axis=unit(sub(wrist,a));
     const d=Math.min(l+r-.00001,Math.hypot(...sub(wrist,a)));
@@ -40,22 +40,32 @@ window.championPose=(()=>{
     bone(m,i+1,b,elbow,lower,sub(end,elbow));
     bone(m,i+2,c,end,hand,grip);
   }
-  // The presentation, collision mesh and hand targets share one clock.
-  function timing(t){
-    const deck=.95*smooth(t/2.42)*smooth((seconds-t)/2.42);
-    const reach=smooth((t-2)/.92)*smooth((seconds-t-2)/.92);
-    const rise=smooth((t-3)/1.35)*smooth((seconds-t-3)/1.35);
-    const lift=.53*rise+.012*rise*Math.sin(4*t);
-    const forward=.16*rise;
-    return {deck,reach,lift,forward};
+  // Face the same cup from four marks. Turn each player slightly towards
+  // the audience so the inside shoulder lines up with the rim of the base.
+  function mark(i){
+    const side=i%2?1:-1,back=i<2;
+    const x=side*(back ? .395 : .51),y=back ? .47 : -.225;
+    const heading=back?Math.atan2(-x,-y)-side*.37:-side*1.28;
+    return {x,y:43+y,heading,hand:back?-side:side};
   }
-  function pose(m,joints,t,scale){
-    const {reach,lift,forward}=timing(t);
-    const z=(.57+lift+.062-.022)/scale;
-    const y=-(.34+forward)/scale;
-    for(const side of [-1,1])arm(m,joints,side,[side*.098,y,z],reach);
+  // The piston rises before the players reach for it. Reverse on return.
+  function timing(t){
+    const edge=Math.min(t,seconds-t);
+    const deck=.95*smooth(edge/2.42);
+    const piston=1.5*(smooth((edge-.22)/1.78)-1);
+    const reach=smooth((edge-2)/.92);
+    const rise=smooth((edge-3)/1.35);
+    const lift=.49*rise+.012*rise*Math.sin(4*t);
+    return {deck,piston,reach,lift};
+  }
+  function pose(m,joints,t,scale,slot){
+    const {reach,lift}=timing(t);
+    const {hand}=mark(slot);
+    const z=(.77+lift+.062-.022)/scale;
+    const grip=slot<2?[hand*.19,-.405]:[hand*.018,-.408];
+    arm(m,joints,hand,[grip[0]/scale,grip[1]/scale,z],reach);
     const neck=joints[2].slice(1);
-    bone(m,2,neck,neck,[0,0,1],[0,.24*lift,1]);
+    bone(m,2,neck,neck,[0,0,1],[0,.21*reach+.12*lift,1]);
   }
   function shot(t,aspect){
     const {deck}=timing(t);
@@ -67,12 +77,12 @@ window.championPose=(()=>{
     }
     const end=t>=10.65;
     const u=end?1-smooth((t-11.3)/3.45):smooth(t/4.1);
-    const radius=8.7-4.55*u;
-    const a=(.32+.30*u);
-    const pitch=-.22+.16*u;
-    return {pos:[-radius*Math.sin(a),43.15-radius*Math.cos(a),
-                6.31+deck-radius*Math.tan(pitch)],yaw:a,pitch,
+    const radius=5.2-2.05*u;
+    const a=.12-.19*u;
+    const pitch=-.46+.18*u;
+    return {pos:[-radius*Math.sin(a),43-radius*Math.cos(a),
+                6.38+deck-radius*Math.tan(pitch)],yaw:a,pitch,
             distance:radius,zoom:Math.min(1.08,aspect*(.86+.03*u))};
   }
-  return {eligible,seconds,pose,timing,shot};
+  return {eligible,seconds,pose,timing,shot,mark};
 })();
